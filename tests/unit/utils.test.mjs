@@ -96,9 +96,9 @@ test('kateqoriyalar və statuslar sabitləri', () => {
   assert.equal(sortAppeals([{ created_at: '2026-01-01T00:00:00Z' }, { created_at: '2026-02-01T00:00:00Z' }], 'newest')[0].created_at.slice(0, 7), '2026-02');
 });
 
-test('kateqoriyalar 5 qrupda tam əhatə olunur', () => {
-  assert.equal(CATEGORY_GROUPS.length, 5);
-  assert.equal(CATEGORIES.length, 18);
+test('kateqoriyalar 6 qrupda tam əhatə olunur', () => {
+  assert.equal(CATEGORY_GROUPS.length, 6);
+  assert.equal(CATEGORIES.length, 23);
   for (const c of CATEGORIES) {
     assert.ok(CATEGORY_GROUPS.some((g) => g.id === c.group), `qrupu yoxdur: ${c.id}`);
   }

@@ -1,10 +1,18 @@
 /**
- * BDU Müraciət Sistemi — domen sabitləri
- * Məlumat mənbələri: bsu.edu.az, Azərbaycan Respublikası Prezidentinin
- * rəsmi saytı (president.az), BDU-nun rəsmi kanalları.
+ * BDU Müraciət Sistemi — domen sabitləri (çoxdilli)
+ * ------------------------------------------------------------------
+ * Bütün göstərilən mətnlər i18n lüğətlərindən (`i18n/*.js`) götürülür.
+ * Müraciət JSON-unda saxlanan "kanonik" dəyərlər (kateqoriya id-si,
+ * fakültə adı (az), yönləndirmə adı (az), prioritet/status açarı)
+ * dil dəyişsə də dəyişmir — yalnız göstərmə zamanı tərcümə olunur.
  */
+import { t } from './i18n/index.js';
 
-/** BDU-nun 16 fakültəsi */
+/* ------------------------------------------------------------------ */
+/* Fakültələr                                                          */
+/* ------------------------------------------------------------------ */
+
+/** BDU-nun 16 fakültəsi (kanonik Azərbaycanca adlar — saxlanan dəyər) */
 export const FACULTIES = [
   'Mexanika-riyaziyyat fakültəsi',
   'Tətbiqi riyaziyyat və kibernetika fakültəsi',
@@ -24,215 +32,165 @@ export const FACULTIES = [
   'İnformasiya və sənəd menecmenti fakültəsi'
 ];
 
-/** Müraciət formasında seçilə bilən fakültə / bölmə variantları */
+/** Müraciət formasında seçilə bilən fakültə / bölmə variantları (kanonik) */
 export const FACULTY_OPTIONS = [
   ...FACULTIES,
   'SABAH Mərkəzi',
   'Digər / aid deyil'
 ];
 
-/** BDU-nun struktur bölmələri (mərkəzlər, şöbələr, sektorlar) */
-export const UNITS = [
-  { name: 'Tədrisin təşkili və idarə olunması Mərkəzi', kind: 'Mərkəz' },
-  { name: 'Elmi fəaliyyətin təşkili və innovasiyalar Mərkəzi', kind: 'Mərkəz' },
-  { name: 'Tədqiqat, İnkişaf və İnnovasiyalar üzrə Mükəmməllik Akademiyası', kind: 'Akademiya' },
-  { name: 'İnformasiya Texnologiyaları Mərkəzi', kind: 'Mərkəz' },
-  { name: 'Beynəlxalq əlaqələr şöbəsi', kind: 'Şöbə' },
-  { name: 'Xarici tələbələrlə iş şöbəsi', kind: 'Şöbə' },
-  { name: 'Sənədlər və müraciətlərlə iş şöbəsi', kind: 'Şöbə' },
-  { name: 'İnsan resursları şöbəsi', kind: 'Şöbə' },
-  { name: 'Keyfiyyət Təminatı Mərkəzi', kind: 'Mərkəz' },
-  { name: 'Karyera və məzunlarla iş Mərkəzi', kind: 'Mərkəz' },
-  { name: 'İctimaiyyətlə əlaqələr və informasiya şöbəsi', kind: 'Şöbə' },
-  { name: 'Humanitar məsələlər və gənclər siyasəti şöbəsi', kind: 'Şöbə' },
-  { name: 'Psixoloji yardım Sektoru', kind: 'Sektor' },
-  { name: 'Mədəniyyət-yaradıcılıq Mərkəzi', kind: 'Mərkəz' },
-  { name: 'İdman-sağlamlıq Mərkəzi', kind: 'Mərkəz' },
-  { name: 'BDU-nun Nəşr Evi', kind: 'Nəşriyyat' }
-];
+/** fakültə (kanonik ad) → i18n açarı */
+const FACULTY_KEY_BY_NAME = {};
+FACULTIES.forEach((name, i) => { FACULTY_KEY_BY_NAME[name] = `fac.${i}`; });
+FACULTY_KEY_BY_NAME['SABAH Mərkəzi'] = 'fac.16';
+FACULTY_KEY_BY_NAME['Digər / aid deyil'] = 'fac.17';
 
-/** Yönləndirmə üçün əlavə xidməti vahidlər */
-export const EXTRA_DIRECTIONS = [
+/** Fakültə adını cari dildə qaytarır (naməlum ad olduğu kimi qalır). */
+export function localizeFaculty(name) {
+  const key = FACULTY_KEY_BY_NAME[name];
+  return key ? t(key) : String(name ?? '');
+}
+
+/* ------------------------------------------------------------------ */
+/* Struktur bölmələr                                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * BDU-nun struktur bölmələri (kanonik Azərbaycanca adlar).
+ * 0–15 — əsas bölmələr, 16–18 — əlavə yönləndirmə hədəfləri,
+ * 19 — maliyyə məsələləri üzrə bölmə.
+ */
+export const AZ_UNITS = [
+  'Tədrisin təşkili və idarə olunması Mərkəzi',
+  'Elmi fəaliyyətin təşkili və innovasiyalar Mərkəzi',
+  'Tədqiqat, İnkişaf və İnnovasiyalar üzrə Mükəmməllik Akademiyası',
+  'İnformasiya Texnologiyaları Mərkəzi',
+  'Beynəlxalq əlaqələr şöbəsi',
+  'Xarici tələbələrlə iş şöbəsi',
+  'Sənədlər və müraciətlərlə iş şöbəsi',
+  'İnsan resursları şöbəsi',
+  'Keyfiyyət Təminatı Mərkəzi',
+  'Karyera və məzunlarla iş Mərkəzi',
+  'İctimaiyyətlə əlaqələr və informasiya şöbəsi',
+  'Humanitar məsələlər və gənclər siyasəti şöbəsi',
+  'Psixoloji yardım Sektoru',
+  'Mədəniyyət-yaradıcılıq Mərkəzi',
+  'İdman-sağlamlıq Mərkəzi',
+  'BDU-nun Nəşr Evi',
   'Elmi Kitabxana',
   'Tələbə Gənclər Təşkilatı',
-  'BDU Rəhbərliyi'
+  'BDU Rəhbərliyi',
+  'Maliyyə və mühasibatlıq şöbəsi'
 ];
 
-/** Bütün mümkün yönləndirmə hədəfləri */
-export const DIRECTIONS = [
-  ...UNITS.map((u) => u.name),
-  ...EXTRA_DIRECTIONS
+const UNIT_KINDS = [
+  'Mərkəz', 'Mərkəz', 'Akademiya', 'Mərkəz', 'Şöbə', 'Şöbə', 'Şöbə', 'Şöbə',
+  'Mərkəz', 'Mərkəz', 'Şöbə', 'Şöbə', 'Sektor', 'Mərkəz', 'Mərkəz', 'Nəşriyyat',
+  'Kitabxana', 'Təşkilat', 'Rəhbərlik', 'Şöbə'
+];
+
+const UNIT_KEY_BY_NAME = {};
+AZ_UNITS.forEach((name, i) => { UNIT_KEY_BY_NAME[name] = `unit.${i}`; });
+
+/** BDU-nun struktur bölmələri (cari dildə ad ilə) */
+export const UNITS = AZ_UNITS.map((azName, i) => ({
+  key: `unit.${i}`,
+  kind: UNIT_KINDS[i] || '',
+  canonical: azName,
+  get name() { return t(`unit.${i}`); }
+}));
+
+/** Yönləndirmə üçün əlavə xidməti vahidlər (kanonik) */
+export const EXTRA_DIRECTIONS = [];
+
+/** Bütün mümkün yönləndirmə hədəfləri (kanonik Azərbaycanca adlar) */
+export const DIRECTIONS = [...AZ_UNITS];
+
+/** Bölmə adını cari dildə qaytarır (naməlum ad olduğu kimi qalır). */
+export function localizeUnit(name) {
+  const key = UNIT_KEY_BY_NAME[name];
+  return key ? t(key) : String(name ?? '');
+}
+
+/* ------------------------------------------------------------------ */
+/* Kateqoriya qrupları                                                 */
+/* ------------------------------------------------------------------ */
+
+const GROUP_DEFS = [
+  { id: 'tehsil', icon: 'fa-graduation-cap' },
+  { id: 'sened', icon: 'fa-file-lines' },
+  { id: 'telebe', icon: 'fa-people-group' },
+  { id: 'resurs', icon: 'fa-laptop-code' },
+  { id: 'maliyye', icon: 'fa-coins' },
+  { id: 'rey', icon: 'fa-comment-dots' }
 ];
 
 /**
- * Müraciət kateqoriyalarının qrupları.
- * 18 kateqoriya 5 aydın qrupda birləşdirilib — seçim sadələşir.
+ * Müraciət kateqoriyalarının qrupları (6 qrup, 23 kateqoriya).
  */
-export const CATEGORY_GROUPS = [
-  {
-    id: 'tehsil',
-    label: 'Təhsil və elm',
-    hint: 'Tədris, imtahan, elmi fəaliyyət, beynəlxalq proqramlar',
-    icon: 'fa-graduation-cap'
-  },
-  {
-    id: 'sened',
-    label: 'Sənəd və karyera',
-    hint: 'Arayışlar, rəsmi sənədlər, kadr və karyera məsələləri',
-    icon: 'fa-file-lines'
-  },
-  {
-    id: 'telebe',
-    label: 'Tələbə həyatı',
-    hint: 'Təşkilatlar, tədbirlər, idman, mədəniyyət, psixoloji dəstək',
-    icon: 'fa-people-group'
-  },
-  {
-    id: 'resurs',
-    label: 'Resurs və texnologiya',
-    hint: 'Kitabxana, İT xidmətləri, nəşriyyat',
-    icon: 'fa-laptop-code'
-  },
-  {
-    id: 'rey',
-    label: 'Rəy və müraciətlər',
-    hint: 'Təklif, rəy, şikayət və digər məsələlər',
-    icon: 'fa-comment-dots'
-  }
+export const CATEGORY_GROUPS = GROUP_DEFS.map((g) => ({
+  id: g.id,
+  icon: g.icon,
+  get label() { return t(`group.${g.id}`); },
+  get hint() { return t(`group.${g.id}.hint`); }
+}));
+
+/* ------------------------------------------------------------------ */
+/* Kateqoriyalar                                                       */
+/* ------------------------------------------------------------------ */
+
+const CATEGORY_DEFS = [
+  /* —— Təhsil və elm —— */
+  { id: 'tedris', group: 'tehsil', unit: 'Tədrisin təşkili və idarə olunması Mərkəzi' },
+  { id: 'imtahan', group: 'tehsil', unit: 'Tədrisin təşkili və idarə olunması Mərkəzi' },
+  { id: 'ders-cedveli', group: 'tehsil', unit: 'Tədrisin təşkili və idarə olunması Mərkəzi' },
+  { id: 'elm', group: 'tehsil', unit: 'Elmi fəaliyyətin təşkili və innovasiyalar Mərkəzi' },
+  { id: 'beynelxalq', group: 'tehsil', unit: 'Beynəlxalq əlaqələr şöbəsi' },
+  { id: 'xarici-telebe', group: 'tehsil', unit: 'Xarici tələbələrlə iş şöbəsi' },
+  { id: 'keyfiyyet', group: 'tehsil', unit: 'Keyfiyyət Təminatı Mərkəzi' },
+
+  /* —— Sənəd və karyera —— */
+  { id: 'sened', group: 'sened', unit: 'Sənədlər və müraciətlərlə iş şöbəsi' },
+  { id: 'akademik-senedler', group: 'sened', unit: 'Sənədlər və müraciətlərlə iş şöbəsi' },
+  { id: 'hr', group: 'sened', unit: 'İnsan resursları şöbəsi' },
+  { id: 'karyera', group: 'sened', unit: 'Karyera və məzunlarla iş Mərkəzi' },
+
+  /* —— Tələbə həyatı —— */
+  { id: 'telebe-heyati', group: 'telebe', unit: 'Humanitar məsələlər və gənclər siyasəti şöbəsi' },
+  { id: 'medeniyyet', group: 'telebe', unit: 'Mədəniyyət-yaradıcılıq Mərkəzi' },
+  { id: 'idman', group: 'telebe', unit: 'İdman-sağlamlıq Mərkəzi' },
+  { id: 'psixoloji', group: 'telebe', unit: 'Psixoloji yardım Sektoru' },
+
+  /* —— Resurs və texnologiya —— */
+  { id: 'kitabxana', group: 'resurs', unit: 'Elmi Kitabxana' },
+  { id: 'it', group: 'resurs', unit: 'İnformasiya Texnologiyaları Mərkəzi' },
+  { id: 'nesriyyat', group: 'resurs', unit: 'BDU-nun Nəşr Evi' },
+
+  /* —— Maliyyə və dəstək —— */
+  { id: 'tehsil-haqqi', group: 'maliyye', unit: 'Maliyyə və mühasibatlıq şöbəsi' },
+  { id: 'teqaqud', group: 'maliyye', unit: 'Humanitar məsələlər və gənclər siyasəti şöbəsi' },
+
+  /* —— Rəy və müraciətlər —— */
+  { id: 'teklif', group: 'rey', unit: 'İctimaiyyətlə əlaqələr və informasiya şöbəsi' },
+  { id: 'sikayet', group: 'rey', unit: 'Sənədlər və müraciətlərlə iş şöbəsi' },
+  { id: 'diger', group: 'rey', unit: 'BDU Rəhbərliyi' }
 ];
+
+/** Anonimlik tövsiyə olunan kateqoriyalar (həssas mövzular) */
+export const ANON_RECOMMENDED_CATEGORIES = ['sikayet', 'psixoloji'];
 
 /**
  * Müraciət kateqoriyaları və hər kateqoriyanın yönləndirildiyi struktur bölmə.
- * Yönləndirmə qaydası bu sistemin iş qaydasıdır (avtomatik ilkin yönləndirmə).
+ * `label`, `hint`, `unit` — cari dildə; `unitCanonical` — saxlanan kanonik ad.
  */
-export const CATEGORIES = [
-  {
-    id: 'tedris',
-    group: 'tehsil',
-    label: 'Təhsil və tədris məsələləri',
-    unit: 'Tədrisin təşkili və idarə olunması Mərkəzi',
-    hint: 'Dərs cədvəli, imtahanlar, qiymətləndirmə, akademik qeydlər'
-  },
-  {
-    id: 'elm',
-    group: 'tehsil',
-    label: 'Elmi fəaliyyət və tədqiqat',
-    unit: 'Elmi fəaliyyətin təşkili və innovasiyalar Mərkəzi',
-    hint: 'Elmi işlər, konfranslar, qrantlar, nəşrlər'
-  },
-  {
-    id: 'beynelxalq',
-    group: 'tehsil',
-    label: 'Beynəlxalq əlaqələr və mübadilə',
-    unit: 'Beynəlxalq əlaqələr şöbəsi',
-    hint: 'Xarici universitetlərlə əməkdaşlıq, mübadilə proqramları'
-  },
-  {
-    id: 'xarici-telebe',
-    group: 'tehsil',
-    label: 'Xarici tələbələrlə bağlı məsələlər',
-    unit: 'Xarici tələbələrlə iş şöbəsi',
-    hint: 'Qəbul, qeydiyyat, təhsil və yaşayış məsələləri'
-  },
-  {
-    id: 'keyfiyyet',
-    group: 'tehsil',
-    label: 'Keyfiyyət təminatı və akkreditasiya',
-    unit: 'Keyfiyyət Təminatı Mərkəzi',
-    hint: 'Təhsilin keyfiyyəti, akkreditasiya, qiymətləndirmə meyarları'
-  },
-  {
-    id: 'sened',
-    group: 'sened',
-    label: 'Sənədlər, arayışlar və rəsmi müraciətlər',
-    unit: 'Sənədlər və müraciətlərlə iş şöbəsi',
-    hint: 'Arayış, sənədlərin verilməsi və rəsmiləşdirilməsi'
-  },
-  {
-    id: 'hr',
-    group: 'sened',
-    label: 'İnsan resursları və əmək münasibətləri',
-    unit: 'İnsan resursları şöbəsi',
-    hint: 'İşə qəbul, əmək müqaviləsi, kadr məsələləri, məzuniyyət'
-  },
-  {
-    id: 'karyera',
-    group: 'sened',
-    label: 'Karyera, məzunlarla iş və məşğulluq',
-    unit: 'Karyera və məzunlarla iş Mərkəzi',
-    hint: 'İş elanları, təcrübə proqramları, məzun əlaqələri'
-  },
-  {
-    id: 'telebe-heyati',
-    group: 'telebe',
-    label: 'Tələbə həyatı və gənclər siyasəti',
-    unit: 'Humanitar məsələlər və gənclər siyasəti şöbəsi',
-    hint: 'Tələbə təşkilatları, tədbirlər, könüllülük, sosial məsələlər'
-  },
-  {
-    id: 'medeniyyet',
-    group: 'telebe',
-    label: 'Mədəniyyət və yaradıcılıq',
-    unit: 'Mədəniyyət-yaradıcılıq Mərkəzi',
-    hint: 'Tədbirlər, klublar, studiyalar və yaradıcılıq layihələri'
-  },
-  {
-    id: 'idman',
-    group: 'telebe',
-    label: 'İdman və sağlamlıq',
-    unit: 'İdman-sağlamlıq Mərkəzi',
-    hint: 'İdman bölmələri, yarışlar, sağlamlıq proqramları'
-  },
-  {
-    id: 'psixoloji',
-    group: 'telebe',
-    label: 'Psixoloji yardım',
-    unit: 'Psixoloji yardım Sektoru',
-    hint: 'Psixoloji dəstək və məsləhət xidməti'
-  },
-  {
-    id: 'kitabxana',
-    group: 'resurs',
-    label: 'Kitabxana və informasiya resursları',
-    unit: 'Elmi Kitabxana',
-    hint: 'Kitabxana xidmətləri, elektron resurslar, oxu zalları'
-  },
-  {
-    id: 'it',
-    group: 'resurs',
-    label: 'İnformasiya texnologiyaları və texniki məsələlər',
-    unit: 'İnformasiya Texnologiyaları Mərkəzi',
-    hint: 'Portal, elektron xidmətlər, şəbəkə və avadanlıq problemləri'
-  },
-  {
-    id: 'nesriyyat',
-    group: 'resurs',
-    label: 'Nəşriyyat və çap məsələləri',
-    unit: 'BDU-nun Nəşr Evi',
-    hint: 'Nəşrlər, dərsliklər, çap işləri'
-  },
-  {
-    id: 'teklif',
-    group: 'rey',
-    label: 'Təklif və rəylər',
-    unit: 'İctimaiyyətlə əlaqələr və informasiya şöbəsi',
-    hint: 'Təkliflər, rəylər, təşəbbüslər'
-  },
-  {
-    id: 'sikayet',
-    group: 'rey',
-    label: 'Şikayət',
-    unit: 'Sənədlər və müraciətlərlə iş şöbəsi',
-    hint: 'Hüquqların pozulması, davranış, rüsum və digər şikayətlər'
-  },
-  {
-    id: 'diger',
-    group: 'rey',
-    label: 'Digər',
-    unit: 'BDU Rəhbərliyi',
-    hint: 'Siyahıda olmayan digər məsələlər'
-  }
-];
+export const CATEGORIES = CATEGORY_DEFS.map((def) => ({
+  id: def.id,
+  group: def.group,
+  unitCanonical: def.unit,
+  get label() { return t(`cat.${def.id}`); },
+  get hint() { return t(`cat.${def.id}.hint`); },
+  get unit() { return localizeUnit(def.unit); }
+}));
 
 /** Kateqoriya qrupunu qaytarır */
 export function getCategoryGroup(groupId) {
@@ -244,88 +202,145 @@ export function getCategoriesByGroup(groupId) {
   return CATEGORIES.filter((c) => c.group === groupId);
 }
 
+/** Kateqoriya id-si üzrə yönləndiriləcək bölmənin kanonik adı */
+export function categoryUnitCanonical(categoryId) {
+  return CATEGORY_DEFS.find((c) => c.id === categoryId)?.unit || '';
+}
+
+/* ------------------------------------------------------------------ */
+/* Təhsil səviyyələri                                                  */
+/* ------------------------------------------------------------------ */
+
 export const STUDY_LEVELS = [
-  { id: 'bakalavr-1', label: 'Bakalavr — 1-ci kurs' },
-  { id: 'bakalavr-2', label: 'Bakalavr — 2-ci kurs' },
-  { id: 'bakalavr-3', label: 'Bakalavr — 3-cü kurs' },
-  { id: 'bakalavr-4', label: 'Bakalavr — 4-cü kurs' },
-  { id: 'magistr', label: 'Magistratura' },
-  { id: 'doktorant', label: 'Doktorantura' },
-  { id: 'emekdas', label: 'Müəllim / əməkdaş' },
-  { id: 'diger', label: 'Digər (namizəd, valideyn və s.)' }
+  { id: 'bakalavr-1', get label() { return t('level.bakalavr-1'); } },
+  { id: 'bakalavr-2', get label() { return t('level.bakalavr-2'); } },
+  { id: 'bakalavr-3', get label() { return t('level.bakalavr-3'); } },
+  { id: 'bakalavr-4', get label() { return t('level.bakalavr-4'); } },
+  { id: 'magistr', get label() { return t('level.magistr'); } },
+  { id: 'doktorant', get label() { return t('level.doktorant'); } },
+  { id: 'emekdas', get label() { return t('level.emekdas'); } },
+  { id: 'diger', get label() { return t('level.diger'); } }
 ];
 
-/** Müraciət prioritetləri */
+export function getLevelLabel(id) {
+  const found = STUDY_LEVELS.find((s) => s.id === id);
+  return found ? found.label : String(id || '');
+}
+
+/* ------------------------------------------------------------------ */
+/* Prioritetlər                                                        */
+/* ------------------------------------------------------------------ */
+
 export const PRIORITIES = [
-  { id: 'normal', label: 'Adi', hint: 'Ümumi qaydada baxılır' },
-  { id: 'high', label: 'Vacib', hint: 'Qısa müddətdə diqqət tələb edir' },
-  { id: 'critical', label: 'Təcili', hint: 'Dərhal müdaxilə tələb edir' }
+  { id: 'normal', get label() { return t('priority.normal'); }, get hint() { return t('priority.normal.desc'); } },
+  { id: 'high', get label() { return t('priority.high'); }, get hint() { return t('priority.high.desc'); } },
+  { id: 'critical', get label() { return t('priority.critical'); }, get hint() { return t('priority.critical.desc'); } }
 ];
 
-/** Müraciət statusları (iş axını) */
+export const PRIORITY_ORDER = ['normal', 'high', 'critical'];
+
+export function getPriorityLabel(id) {
+  const key = `priority.${id || 'normal'}`;
+  const label = t(key);
+  return label === key ? t('priority.normal') : label;
+}
+
+/* ------------------------------------------------------------------ */
+/* Statuslar                                                           */
+/* ------------------------------------------------------------------ */
+
 export const STATUSES = {
   new: {
-    label: 'Yeni',
     cls: 'status-new',
-    desc: 'Müraciət qeydə alınıb, baxılması gözlənilir.'
+    get label() { return t('status.new'); },
+    get desc() { return t('status.new.desc'); }
   },
   in_review: {
-    label: 'Baxılır',
     cls: 'status-review',
-    desc: 'Müraciət üzrə baxılma aparılır, məsul bölmə araşdırır.'
+    get label() { return t('status.in_review'); },
+    get desc() { return t('status.in_review.desc'); }
   },
   forwarded: {
-    label: 'Yönləndirildi',
     cls: 'status-forwarded',
-    desc: 'Müraciət məsuliyyət daşıyan struktur bölməyə yönləndirilib.'
+    get label() { return t('status.forwarded'); },
+    get desc() { return t('status.forwarded.desc'); }
   },
   resolved: {
-    label: 'Həll olundu',
     cls: 'status-resolved',
-    desc: 'Müraciət üzrə baxılma tamamlanıb, cavab verilib.'
+    get label() { return t('status.resolved'); },
+    get desc() { return t('status.resolved.desc'); }
   },
   rejected: {
-    label: 'İmtina edildi',
     cls: 'status-rejected',
-    desc: 'Müraciət əsassız və ya icra üçün uyğun olmadığı üçün imtina edilib.'
+    get label() { return t('status.rejected'); },
+    get desc() { return t('status.rejected.desc'); }
   }
 };
 
 export const STATUS_ORDER = ['new', 'in_review', 'forwarded', 'resolved', 'rejected'];
 
-/** İzləmə səhifəsində göstərilən proses mərhələləri */
+export function getStatusLabel(status) {
+  const key = `status.${status || 'new'}`;
+  const label = t(key);
+  return label === key ? t('status.new') : label;
+}
+
+/* ------------------------------------------------------------------ */
+/* Proses mərhələləri                                                  */
+/* ------------------------------------------------------------------ */
+
 export const PROCESS_STAGES = [
   {
     status: 'new',
     step: '1',
-    title: 'Qeydiyyat',
-    detail: 'Müraciət sistemə düşür, unikal kod və PIN verilir. Bu mərhələdə məzmun yoxlanılır və kateqoriyaya uyğun ilkin yönləndirmə təyin olunur.'
+    get title() { return t('process.s1.title'); },
+    get detail() { return t('process.s1.detail'); }
   },
   {
     status: 'in_review',
     step: '2',
-    title: 'Baxılma',
-    detail: 'Məsul bölmə müraciəti araşdırır, lazım gələrsə əlavə məlumat istəyir. Siz «Əlavə məlumat göndər» sahəsi ilə cavab yaza bilərsiniz.'
+    get title() { return t('process.s2.title'); },
+    get detail() { return t('process.s2.detail'); }
   },
   {
     status: 'forwarded',
     step: '3',
-    title: 'Yönləndirmə',
-    detail: 'Müraciət məsələni həll edəcək konkret struktur bölməyə ötürülür. Yönləndirilən bölmə izləmə səhifəsində göstərilir.'
+    get title() { return t('process.s3.title'); },
+    get detail() { return t('process.s3.detail'); }
   },
   {
     status: 'resolved',
     step: '4',
-    title: 'Nəticə',
-    detail: 'Bölmənin rəsmi cavabı tarixçədə görünür. Cavab əsaslı sayılmasa, izləmə səhifəsindən yenidən yazıb müraciəti davam etdirə bilərsiniz.'
+    get title() { return t('process.s4.title'); },
+    get detail() { return t('process.s4.detail'); }
   }
 ];
 
-export const HISTORY_TYPE_LABELS = {
-  created: 'Qeydiyyat',
-  status: 'Status',
-  routed: 'Yönləndirmə',
-  reply: 'Cavab',
-  note: 'Qeyd',
-  user_message: 'Əlavə məlumat'
-};
+/* ------------------------------------------------------------------ */
+/* Tarixçə qeyd növləri                                                */
+/* ------------------------------------------------------------------ */
+
+const HISTORY_KEYS = ['created', 'status', 'routed', 'reply', 'note', 'user_message', 'deadline'];
+
+export const HISTORY_TYPE_LABELS = {};
+for (const key of HISTORY_KEYS) {
+  Object.defineProperty(HISTORY_TYPE_LABELS, key, {
+    enumerable: true,
+    get() { return t(`history.${key}`); }
+  });
+}
+
+export function getHistoryTypeLabel(type) {
+  const key = `history.${type || 'note'}`;
+  const label = t(key);
+  return label === key ? t('history.note') : label;
+}
+
+/* ------------------------------------------------------------------ */
+/* Köməkçilər                                                          */
+/* ------------------------------------------------------------------ */
+
+/** Anonimlik bu kateqoriya üçün tövsiyə olunurmu? */
+export function isAnonRecommended(categoryId) {
+  return ANON_RECOMMENDED_CATEGORIES.includes(categoryId);
+}

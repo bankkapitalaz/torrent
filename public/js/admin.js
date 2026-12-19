@@ -1,16 +1,20 @@
 /**
  * BDU Müraciət Sistemi — İdarəetmə paneli
  * ------------------------------------------------------------------
- * Giriş iki yolla mümkündür:
- *   1) Yerli yoxlama: istifadəçi adı "torrent", şifrə "0618"
- *      (SHA-256 heşləri config.js-də saxlanılır).
- *   2) Supabase Auth: istifadəçi adı xanasına e-poçt yazılarsa
- *      (məs. torrent@bsu.edu.az) və ya "torrent" üçün Supabase
- *      hesabı varsa giriş Supabase Auth ilə yoxlanılır.
+ * Giriş: istifadəçi adı "torrent", şifrə "0618" (SHA-256 heşləri yoxlanılır).
+ * Sessiya sessionStorage-da saxlanılır; "Çıxış" düyməsi ilə bağlanır.
+ *
+ * İmkanlar: idarə lövhəsi, müraciətlər (filtr/sıralama/prioritet/son tarix),
+ * detal modalı (status, yönləndirmə, son tarix, cavab, daxili qeyd, silmə),
+ * cavabı e-poçtla göndərmə (AI servisindəki POST /send-reply), ayarlar.
+ *
+ * Çoxdillilik: i18n/index.js (az · en · ru · tr). Tema: theme.js.
  */
 import { CONFIG } from './config.js';
 import {
-  CATEGORIES, STATUSES, STATUS_ORDER, DIRECTIONS, HISTORY_TYPE_LABELS
+  CATEGORIES, STATUSES, STATUS_ORDER, DIRECTIONS, localizeUnit,
+  getPriorityLabel, getStatusLabel, getHistoryTypeLabel, getLevelLabel,
+  localizeFaculty, categoryUnitCanonical
 } from './constants.js';
 import {
   escapeHtml, sha256Hex, formatDate, timeAgo, formatBytes, getCategory, normalizeUrl,
@@ -18,9 +22,25 @@ import {
 } from './utils.js';
 import {
   getAllAppeals, getAppeal, saveAppeal, updateAppealStatus, appendToAppeal,
-  deleteAppeal, listAttachments, getAttachmentUrl, getSettings, saveSettings, pingAi
+  deleteAppeal, listAttachments, getAttachmentUrl, getSettings, saveSettings,
+  pingAi, resolveAiBaseUrl, sendReplyEmail, getEmailStatus
 } from './store.js';
 import { $, $$, showToast, setLoading, openModal, closeModal } from './ui.js';
+import { initTheme } from './theme.js';
+import { t, applyTranslations, initLangSelect, onLangChange } from './i18n/index.js';
+
+/* ------------------------------------------------------------------ */
+/* Admin giriş məlumatları (SHA-256 heşləri)                           */
+/* ------------------------------------------------------------------ */
+
+const ADMIN_CREDENTIALS = {
+  usernameHash: 'cad4058f8c157d4d98682319b31129b4a48d3bd2d7a563149338370c0785c381', // sha256("torrent")
+  passwordHash: '3d1d6f19aaabe37e908b01aabe9314e61efc9d3e3db37c2f45926f08c11d6cbe'  // sha256("0618")
+};
+
+const SESSION_KEY = 'bdu_admin_session_v1';
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOCK_SECONDS = 60;
 
 /* ------------------------------------------------------------------ */
 /* Vəziyyət                                                            */
@@ -28,7 +48,6 @@ import { $, $$, showToast, setLoading, openModal, closeModal } from './ui.js';
 
 const state = {
   authed: false,
-  authMode: 'local',
   view: 'dashboard',
   appeals: [],
   loadedAt: null,
@@ -36,7 +55,7 @@ const state = {
   failed: [],
   filters: {
     query: '', status: 'all', category: 'all', priority: 'all',
-    anonymous: 'all', from: '', to: '', sort: 'newest'
+    anonymous: 'all', from: '', to: '', due: 'all', sort: 'newest'
   },
   page: 1,
   perPage: 25,
@@ -44,19 +63,47 @@ const state = {
   detail: null,
   detailAttachments: [],
   aiUrl: '',
-  storageBlocked: false
+  storageBlocked: false,
+  emailConfigured: false
 };
 
 /* ------------------------------------------------------------------ */
-/* Giriş tələb olunmur                                                 */
+/* Giriş                                                               */
 /* ------------------------------------------------------------------ */
-/* İdarəetmə paneli açıq giriş rejimindədir: panel açılan kimi bütün
-   məlumatlar (müraciətlər, statistika, ayarlar) yüklənir. İstifadəçi
-   hesabı / Supabase Auth yalnız saytın ictimai hissəsindəki #/account
-   bölməsində istifadə olunur. */
+
+function readSession() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return Boolean(parsed && parsed.ok && parsed.user === 'torrent');
+  } catch {
+    return false;
+  }
+}
+
+function writeSession() {
+  try {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ ok: true, user: 'torrent', at: Date.now() }));
+  } catch { /* keç */ }
+}
+
+function clearSession() {
+  try { sessionStorage.removeItem(SESSION_KEY); } catch { /* keç */ }
+}
 
 function adminLabel() {
-  return 'Açıq giriş (giriş tələb olunmur)';
+  return `${t('admin.role.admin')}: torrent`;
+}
+
+function showLogin() {
+  state.authed = false;
+  const login = $('#login-screen');
+  const app = $('#admin-app');
+  if (login) login.hidden = false;
+  if (app) app.hidden = true;
+  applyTranslations(document);
+  $('#login-user')?.focus({ preventScroll: true });
 }
 
 function enterAdmin() {
@@ -70,6 +117,110 @@ function enterAdmin() {
   const sAdminUser = $('#s-admin-user');
   if (sAdminUser) sAdminUser.textContent = adminLabel();
   initAdminUI();
+  loadAllAppeals();
+  loadSettingsIntoForm();
+}
+
+/* ---------- Giriş formalı hadisələri ---------- */
+
+let loginAttempts = 0;
+let lockedUntil = 0;
+
+function setLoginError(msg) {
+  const el = $('#login-error');
+  if (el) el.textContent = msg || '';
+}
+
+async function handleLoginSubmit(e) {
+  e.preventDefault();
+  const userInput = $('#login-user');
+  const passInput = $('#login-pass');
+  const btn = $('#login-submit');
+  const username = (userInput?.value || '').trim();
+  const password = passInput?.value || '';
+
+  setLoginError('');
+
+  if (!username || !password) {
+    setLoginError(t('admin.login.required'));
+    return;
+  }
+
+  const now = Date.now();
+  if (lockedUntil > now) {
+    const left = Math.ceil((lockedUntil - now) / 1000);
+    setLoginError(t('admin.login.locked', { s: left }));
+    return;
+  }
+
+  setLoading(btn, true);
+  try {
+    const [uHash, pHash] = await Promise.all([sha256Hex(username), sha256Hex(password)]);
+    // Sabit vaxtlı müqayisə (sadə)
+    let ok = true;
+    if (uHash.length !== ADMIN_CREDENTIALS.usernameHash.length) ok = false;
+    if (pHash.length !== ADMIN_CREDENTIALS.passwordHash.length) ok = false;
+    let diff = 0;
+    for (let i = 0; i < uHash.length; i += 1) diff |= uHash.charCodeAt(i) ^ ADMIN_CREDENTIALS.usernameHash.charCodeAt(i);
+    for (let i = 0; i < pHash.length; i += 1) diff |= pHash.charCodeAt(i) ^ ADMIN_CREDENTIALS.passwordHash.charCodeAt(i);
+    if (diff !== 0) ok = false;
+
+    if (!ok) {
+      loginAttempts += 1;
+      if (loginAttempts >= MAX_LOGIN_ATTEMPTS) {
+        lockedUntil = Date.now() + LOCK_SECONDS * 1000;
+        loginAttempts = 0;
+        setLoginError(t('admin.login.locked', { s: LOCK_SECONDS }));
+      } else {
+        setLoginError(t('admin.login.error'));
+      }
+      if (passInput) passInput.value = '';
+      return;
+    }
+
+    loginAttempts = 0;
+    writeSession();
+    if (passInput) passInput.value = '';
+    if (userInput) userInput.value = '';
+    enterAdmin();
+  } catch {
+    setLoginError(t('admin.login.error'));
+  } finally {
+    setLoading(btn, false);
+  }
+}
+
+function doLogout() {
+  clearSession();
+  state.authed = false;
+  state.appeals = [];
+  state.detail = null;
+  closeModal('detail-modal');
+  showLogin();
+}
+
+function initLoginUi() {
+  $('#admin-login-form')?.addEventListener('submit', handleLoginSubmit);
+
+  // Şifrəni göstər/gizlət
+  const toggle = $('#login-pass-toggle');
+  const pass = $('#login-pass');
+  if (toggle && pass) {
+    toggle.addEventListener('click', () => {
+      const show = pass.type === 'password';
+      pass.type = show ? 'text' : 'password';
+      toggle.setAttribute('aria-pressed', String(show));
+      toggle.setAttribute('aria-label', show ? t('account.hidePw') : t('account.showPw'));
+      const icon = toggle.querySelector('i');
+      if (icon) {
+        icon.classList.toggle('fa-eye', !show);
+        icon.classList.toggle('fa-eye-slash', show);
+      }
+    });
+  }
+  $('#admin-logout')?.addEventListener('click', () => {
+    if (window.confirm(t('admin.logout.confirm'))) doLogout();
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -83,7 +234,7 @@ async function loadAllAppeals(silent = false) {
   if (refreshBtn) refreshBtn.disabled = true;
   if (!silent) {
     const tb = $('#appeals-tbody');
-    if (tb) tb.innerHTML = '<tr><td colspan="6" class="muted">Yüklənir…</td></tr>';
+    if (tb) tb.innerHTML = `<tr><td colspan="7" class="muted">${escapeHtml(t('admin.load.loading'))}</td></tr>`;
   }
 
   try {
@@ -94,17 +245,17 @@ async function loadAllAppeals(silent = false) {
     state.loadedAt = new Date();
     renderSetupBanner();
     if (storageBlocked) {
-      showToast('Supabase Storage icazəsi yoxdur — supabase/schema.sql skriptini işlədin.', 'error', 8000);
+      showToast(t('admin.storageBlocked'), 'error', 8000);
     } else if (failed && failed.length) {
-      showToast(`${failed.length} müraciət oxunmadı (${listed} mövcud).`, 'info', 5000);
+      showToast(t('admin.load.failed', { n: failed.length, listed }), 'info', 5000);
     } else if (!silent) {
-      showToast(`${appeals.length} müraciət yükləndi.`, 'success', 2200);
+      showToast(t('admin.load.loaded', { n: appeals.length }), 'success', 2200);
     }
     renderCurrentView();
   } catch (err) {
-    showToast(err?.message || 'Müraciətlər yüklənmədi.', 'error', 6000);
+    showToast(err?.message || t('admin.load.error'), 'error', 6000);
     const tb = $('#appeals-tbody');
-    if (tb) tb.innerHTML = `<tr><td colspan="6" class="muted">Yükləmə xətası: ${escapeHtml(err?.message || '')}</td></tr>`;
+    if (tb) tb.innerHTML = `<tr><td colspan="7" class="muted">${escapeHtml(t('admin.load.errorRow', { msg: err?.message || '' }))}</td></tr>`;
   } finally {
     state.loading = false;
     if (refreshBtn) refreshBtn.disabled = false;
@@ -115,11 +266,13 @@ async function loadAllAppeals(silent = false) {
 /* Naviqasiya                                                          */
 /* ------------------------------------------------------------------ */
 
-const VIEW_TITLES = {
-  dashboard: 'İdarə lövhəsi',
-  appeals: 'Müraciətlər',
-  settings: 'Ayarlar'
-};
+function viewTitle(view) {
+  return {
+    dashboard: t('admin.dashboard.title'),
+    appeals: t('admin.appeals.title'),
+    settings: t('admin.settings.title')
+  }[view] || t('admin.dashboard.title');
+}
 
 function setView(view) {
   state.view = view;
@@ -133,7 +286,7 @@ function setView(view) {
     sec.hidden = sec.dataset.adminView !== view;
   });
   const title = $('#admin-view-title');
-  if (title) title.textContent = VIEW_TITLES[view] || 'İdarəetmə';
+  if (title) title.textContent = viewTitle(view);
   renderCurrentView();
 }
 
@@ -152,14 +305,14 @@ function renderDashboard() {
   const grid = $('#kpi-grid');
   if (grid) {
     const kpis = [
-      { label: 'Ümumi müraciət', value: stats.total, icon: 'fa-inbox', sub: `Son 7 gün: ${stats.last7}` },
-      { label: 'Yeni', value: stats.byStatus.new, icon: 'fa-sparkles', sub: 'Baxılması gözlənilir' },
-      { label: 'Baxılır / yönləndirildi', value: stats.byStatus.in_review + stats.byStatus.forwarded, icon: 'fa-person-walking-arrow-right', sub: 'İşlənən müraciətlər' },
-      { label: 'Həll olundu', value: stats.byStatus.resolved, icon: 'fa-circle-check', sub: `${stats.resolvedRate}% həll nisbəti` },
-      { label: 'İmtina edildi', value: stats.byStatus.rejected, icon: 'fa-circle-xmark', sub: 'Əsaslı imtina' },
-      { label: 'Anonim', value: stats.anonymous, icon: 'fa-user-secret', sub: `Adlı: ${stats.named}` },
-      { label: 'Son 30 gün', value: stats.last30, icon: 'fa-calendar-days', sub: 'Yeni müraciətlər' },
-      { label: 'Orta cavab müddəti', value: stats.avgResponseHours === null ? '—' : `${stats.avgResponseHours} s`, icon: 'fa-clock', sub: 'Həll olunan üzrə' }
+      { label: t('admin.kpi.total'), value: stats.total, icon: 'fa-inbox', sub: t('admin.kpi.last7', { n: stats.last7 }) },
+      { label: t('admin.kpi.new'), value: stats.byStatus.new, icon: 'fa-sparkles', sub: t('admin.kpi.newSub') },
+      { label: t('admin.kpi.inProgress'), value: stats.byStatus.in_review + stats.byStatus.forwarded, icon: 'fa-person-walking-arrow-right', sub: t('admin.kpi.inProgressSub') },
+      { label: t('admin.kpi.resolved'), value: stats.byStatus.resolved, icon: 'fa-circle-check', sub: t('admin.kpi.resolvedSub', { p: stats.resolvedRate }) },
+      { label: t('admin.kpi.rejected'), value: stats.byStatus.rejected, icon: 'fa-circle-xmark', sub: t('admin.kpi.rejectedSub') },
+      { label: t('admin.kpi.anonymous'), value: stats.anonymous, icon: 'fa-user-secret', sub: t('admin.kpi.anonymousSub', { n: stats.named }) },
+      { label: t('admin.kpi.last30'), value: stats.last30, icon: 'fa-calendar-days', sub: t('admin.kpi.last30Sub') },
+      { label: t('admin.kpi.avg'), value: stats.avgResponseHours === null ? '—' : `${stats.avgResponseHours}`, icon: 'fa-clock', sub: t('admin.kpi.avgSub') }
     ];
     grid.innerHTML = kpis.map((k) => `
       <div class="kpi">
@@ -196,7 +349,7 @@ function renderDashboard() {
       const pct = Math.round((count / total) * 100);
       return `
         <div class="hbar">
-          <div class="hbar-top"><strong>${escapeHtml(STATUSES[s].label)}</strong><span>${count} (${pct}%)</span></div>
+          <div class="hbar-top"><strong>${escapeHtml(getStatusLabel(s))}</strong><span>${count} (${pct}%)</span></div>
           <div class="hbar-track"><div class="hbar-fill" style="width:${pct}%;background:${statusColor(s)}"></div></div>
         </div>
       `;
@@ -218,23 +371,23 @@ function renderDashboard() {
             </div>
           `;
         }).join('')
-      : '<p class="muted">Hələ məlumat yoxdur.</p>';
+      : `<p class="muted">${escapeHtml(t('admin.chart.empty'))}</p>`;
   }
 
   const prioWrap = $('#chart-priority');
   if (prioWrap) {
     const total = Math.max(1, stats.total);
     const items = [
-      ['critical', 'Təcili', '#c22f2f'],
-      ['high', 'Vacib', '#a86a00'],
-      ['normal', 'Adi', '#1A4E73']
+      ['critical', getPriorityLabel('critical'), '#c22f2f'],
+      ['high', getPriorityLabel('high'), '#a86a00'],
+      ['normal', getPriorityLabel('normal'), '#1A4E73']
     ];
     prioWrap.innerHTML = items.map(([key, label, color]) => {
       const count = stats.byPriority[key] || 0;
       const pct = Math.round((count / total) * 100);
       return `
         <div class="hbar">
-          <div class="hbar-top"><strong>${label}</strong><span>${count} (${pct}%)</span></div>
+          <div class="hbar-top"><strong>${escapeHtml(label)}</strong><span>${count} (${pct}%)</span></div>
           <div class="hbar-track"><div class="hbar-fill" style="width:${pct}%;background:${color}"></div></div>
         </div>
       `;
@@ -243,7 +396,7 @@ function renderDashboard() {
 
   const recent = $('#recent-list');
   if (recent) {
-    const list = state.appeals.slice(0, 5);
+    const list = sortAppeals(state.appeals, 'newest').slice(0, 5);
     recent.innerHTML = list.length
       ? list.map((a) => `
           <button type="button" class="quick-card" data-open-appeal="${escapeHtml(a.code)}">
@@ -255,7 +408,7 @@ function renderDashboard() {
             <i class="fa-solid fa-chevron-right quick-arrow" aria-hidden="true"></i>
           </button>
         `).join('')
-      : '<p class="muted">Müraciət yoxdur.</p>';
+      : `<p class="muted">${escapeHtml(t('admin.chart.noAppeals'))}</p>`;
   }
 }
 
@@ -272,8 +425,8 @@ function renderSetupBanner() {
     <div class="notice notice-error" role="alert">
       <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
       <div>
-        <p><strong>Supabase Storage icazəsi yoxdur.</strong> Müraciətlər oxunmur, çünki bucket üçün RLS siyasətləri hələ yaradılmayıb.</p>
-        <p>Supabase Dashboard → SQL Editor açın və <code>supabase/schema.sql</code> faylının məzmununu işlədin:
+        <p><strong>${escapeHtml(t('admin.setup.title'))}</strong> ${escapeHtml(t('admin.setup.text'))}</p>
+        <p>${t('admin.setup.how')}
           <a href="${escapeHtml(CONFIG.supabase.sqlEditorUrl)}" target="_blank" rel="noopener noreferrer">SQL Editor</a></p>
       </div>
     </div>`;
@@ -294,21 +447,44 @@ function statusColor(status) {
 /* ------------------------------------------------------------------ */
 
 function fillFilterSelects() {
+  const allLabel = escapeHtml(t('common.all'));
+
   const statusSel = $('#a-status');
-  if (statusSel && statusSel.options.length <= 1) {
-    statusSel.innerHTML = '<option value="all">Hamısı</option>' +
-      STATUS_ORDER.map((s) => `<option value="${s}">${escapeHtml(STATUSES[s].label)}</option>`).join('');
+  if (statusSel) {
+    const cur = statusSel.value || 'all';
+    statusSel.innerHTML = `<option value="all">${allLabel}</option>` +
+      STATUS_ORDER.map((s) => `<option value="${s}">${escapeHtml(getStatusLabel(s))}</option>`).join('');
+    statusSel.value = cur;
+    if (statusSel.selectedIndex === -1) statusSel.value = 'all';
   }
+
   const catSel = $('#a-category');
-  if (catSel && catSel.options.length <= 1) {
-    catSel.innerHTML = '<option value="all">Hamısı</option>' +
+  if (catSel) {
+    const cur = catSel.value || 'all';
+    catSel.innerHTML = `<option value="all">${allLabel}</option>` +
       CATEGORIES.map((c) => `<option value="${c.id}">${escapeHtml(c.label)}</option>`).join('');
+    catSel.value = cur;
+    if (catSel.selectedIndex === -1) catSel.value = 'all';
   }
 }
 
 function getFiltered() {
   const filtered = filterAppeals(state.appeals, state.filters);
   return sortAppeals(filtered, state.filters.sort);
+}
+
+/** Son tarix cədvəl hücrəsi */
+function dueCellHtml(a) {
+  if (!a.due_date) return '<span class="muted small">—</span>';
+  const dueTs = Date.parse(`${a.due_date}T23:59:59`);
+  if (Number.isNaN(dueTs)) return escapeHtml(String(a.due_date));
+  const closed = a.status === 'resolved' || a.status === 'rejected';
+  const days = Math.ceil((dueTs - Date.now()) / 86400000);
+  let cls = 'is-ok';
+  if (days < 0) cls = closed ? 'is-ok' : 'is-overdue';
+  else if (days <= 3) cls = 'is-soon';
+  const text = days < 0 ? t('track.due.overdue') : days === 0 ? t('track.due.today') : t('track.due.soon', { n: days });
+  return `<span class="due-chip ${cls}">${escapeHtml(formatDate(`${a.due_date}T12:00:00`, { withTime: false }))}</span><small>${escapeHtml(text)}</small>`;
 }
 
 function renderAppeals() {
@@ -325,8 +501,8 @@ function renderAppeals() {
   const countEl = $('#appeals-count');
   if (countEl) {
     countEl.textContent = total
-      ? `${total} müraciətdən ${start + 1}–${Math.min(start + perPage, total)} göstərilir`
-      : 'Müraciət tapılmadı';
+      ? t('admin.pagination.info', { total, from: start + 1, to: Math.min(start + perPage, total) })
+      : t('admin.pagination.none');
   }
 
   const tbody = $('#appeals-tbody');
@@ -337,15 +513,16 @@ function renderAppeals() {
       const cat = getCategory(a.category);
       return `
         <tr tabindex="0" data-appeal-row="${escapeHtml(a.code)}">
-          <td class="td-code">${escapeHtml(a.code)}${a.anonymous ? ' <span class="pill pill-anon">anonim</span>' : ''}</td>
+          <td class="td-code">${escapeHtml(a.code)}${a.anonymous ? ` <span class="pill pill-anon">${escapeHtml(t('admin.pill.anon'))}</span>` : ''}</td>
           <td class="td-subject">
             <strong>${escapeHtml(truncate(a.subject, 70))}</strong>
             <small>${escapeHtml(cat.label)}</small>
           </td>
           <td><span class="badge ${status.cls}">${escapeHtml(status.label)}</span></td>
-          <td><span class="pill pill-priority-${escapeHtml(a.priority || 'normal')}">${escapeHtml({ normal: 'Adi', high: 'Vacib', critical: 'Təcili' }[a.priority] || 'Adi')}</span></td>
+          <td><span class="pill pill-priority-${escapeHtml(a.priority || 'normal')}">${escapeHtml(getPriorityLabel(a.priority))}</span></td>
           <td>${escapeHtml(cat.label)}</td>
           <td>${escapeHtml(formatDate(a.created_at))}</td>
+          <td class="td-due">${dueCellHtml(a)}</td>
         </tr>
       `;
     }).join('');
@@ -370,15 +547,15 @@ function renderPagination(pages, total) {
   add(pages);
   numbers.sort((a, b) => a - b);
 
-  let html = `<span>${total} nəticə</span><div class="pages">`;
-  html += `<button type="button" data-page="${cur - 1}" ${cur <= 1 ? 'disabled' : ''} aria-label="Əvvəlki səhifə"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>`;
+  let html = `<span>${escapeHtml(t('admin.pagination.results', { n: total }))}</span><div class="pages">`;
+  html += `<button type="button" data-page="${cur - 1}" ${cur <= 1 ? 'disabled' : ''} aria-label="${escapeHtml(t('admin.pagination.prev'))}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>`;
   let prev = 0;
   for (const n of numbers) {
     if (prev && n - prev > 1) html += '<span>…</span>';
     html += `<button type="button" data-page="${n}" class="${n === cur ? 'active' : ''}">${n}</button>`;
     prev = n;
   }
-  html += `<button type="button" data-page="${cur + 1}" ${cur >= pages ? 'disabled' : ''} aria-label="Növbəti səhifə"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>`;
+  html += `<button type="button" data-page="${cur + 1}" ${cur >= pages ? 'disabled' : ''} aria-label="${escapeHtml(t('admin.pagination.next'))}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>`;
   html += '</div>';
   wrap.innerHTML = html;
 }
@@ -400,6 +577,7 @@ function initAppealsControls() {
   bind('a-anon', 'anonymous');
   bind('a-from', 'from');
   bind('a-to', 'to');
+  bind('a-due', 'due');
   bind('a-sort', 'sort');
 
   $('#a-perpage')?.addEventListener('change', (e) => {
@@ -409,7 +587,7 @@ function initAppealsControls() {
   });
 
   $('#a-reset')?.addEventListener('click', () => {
-    state.filters = { query: '', status: 'all', category: 'all', priority: 'all', anonymous: 'all', from: '', to: '', sort: 'newest' };
+    state.filters = { query: '', status: 'all', category: 'all', priority: 'all', anonymous: 'all', from: '', to: '', due: 'all', sort: 'newest' };
     state.page = 1;
     const setVal = (id, val) => { const el = $(`#${id}`); if (el) el.value = val; };
     setVal('a-search', '');
@@ -419,6 +597,7 @@ function initAppealsControls() {
     setVal('a-anon', 'all');
     setVal('a-from', '');
     setVal('a-to', '');
+    setVal('a-due', 'all');
     setVal('a-sort', 'newest');
     setVal('a-perpage', String(state.perPage));
     renderAppeals();
@@ -466,12 +645,12 @@ function downloadFile(filename, content, type = 'text/plain;charset=utf-8') {
 
 function exportCsv(list, baseName) {
   if (!list.length) {
-    showToast('İxrac üçün məlumat yoxdur.', 'info');
+    showToast(t('admin.settings.exportEmpty'), 'info');
     return;
   }
   const stamp = new Date().toISOString().slice(0, 10);
   downloadFile(`${baseName}-${stamp}.csv`, toCsv(list, ';'), 'text/csv;charset=utf-8');
-  showToast(`${list.length} müraciət CSV faylına ixrac olundu.`, 'success');
+  showToast(t('admin.settings.exportCsvDone', { n: list.length }), 'success');
 }
 
 /* ------------------------------------------------------------------ */
@@ -486,7 +665,7 @@ function openAppealDetail(code) {
   if (!modal) return;
   $('#detail-loading').hidden = false;
   $('#detail-content').hidden = true;
-  $('#detail-title').textContent = 'Müraciət';
+  $('#detail-title').textContent = t('admin.detail.title');
   $('#detail-code').textContent = code || '';
   const badge = $('#detail-status-badge');
   if (badge) { badge.textContent = '—'; badge.className = 'badge status-neutral'; }
@@ -498,7 +677,7 @@ async function loadAppealDetail(code) {
   try {
     const appeal = await getAppeal(code);
     if (!appeal) {
-      showToast('Müraciət tapılmadı.', 'error');
+      showToast(t('admin.detail.notFound'), 'error');
       closeModal('detail-modal');
       return;
     }
@@ -512,7 +691,7 @@ async function loadAppealDetail(code) {
     $('#detail-loading').hidden = true;
     $('#detail-content').hidden = false;
   } catch (err) {
-    showToast(err?.message || 'Detallar yüklənmədi.', 'error');
+    showToast(err?.message || t('admin.detail.loadError'), 'error');
     closeModal('detail-modal');
   }
 }
@@ -524,27 +703,28 @@ function renderDetail() {
   const status = STATUSES[a.status] || STATUSES.new;
   const cat = getCategory(a.category);
 
-  $('#detail-title').textContent = a.subject || 'Müraciət';
+  $('#detail-title').textContent = a.subject || t('admin.detail.title');
   $('#detail-code').textContent = `${a.code} · ${formatDate(a.created_at)}`;
   const badge = $('#detail-status-badge');
   badge.textContent = status.label;
   badge.className = `badge ${status.cls}`;
 
   const fieldRows = [
-    ['Kateqoriya', cat.label],
-    ['Yönləndirilən bölmə', a.direction || cat.unit],
-    ['Mövzu', a.subject],
-    ['Məsələnin izahı', a.description],
-    ['Prioritet', { normal: 'Adi', high: 'Vacib', critical: 'Təcili' }[a.priority] || 'Adi'],
-    ['Fakültə / bölmə', a.faculty || '—'],
-    ['Təhsil səviyyəsi', a.study_level || '—'],
-    ['Müraciət növü', a.anonymous ? 'Anonim' : 'Adlı'],
-    ['Ad və soyad', a.anonymous ? '— (gizli)' : (a.full_name || '—')],
-    ['E-poçt', a.anonymous ? '— (gizli)' : (a.email || '—')],
-    ['Telefon', a.anonymous ? '— (gizli)' : (a.phone || '—')],
-    ['Qeydiyyat tarixi', formatDate(a.created_at)],
-    ['Son yenilənmə', formatDate(a.updated_at || a.created_at)],
-    ['Cavab sayı', String((a.history || []).filter((h) => h.type === 'reply').length)]
+    [t('admin.detail.field.category'), cat.label],
+    [t('admin.detail.field.direction'), localizeUnit(a.direction || cat.unitCanonical)],
+    [t('admin.detail.field.subject'), a.subject],
+    [t('admin.detail.field.description'), a.description],
+    [t('admin.detail.field.priority'), getPriorityLabel(a.priority)],
+    [t('admin.detail.field.faculty'), a.faculty ? localizeFaculty(a.faculty) : '—'],
+    [t('admin.detail.field.level'), a.study_level ? getLevelLabel(a.study_level) : '—'],
+    [t('admin.detail.field.type'), a.anonymous ? t('type.anonymous') : t('type.named')],
+    [t('admin.detail.field.name'), a.anonymous ? t('review.anonHiddenAdmin') : (a.full_name || '—')],
+    [t('admin.detail.field.email'), a.anonymous ? t('review.anonHiddenAdmin') : (a.email || '—')],
+    [t('admin.detail.field.phone'), a.anonymous ? t('review.anonHiddenAdmin') : (a.phone || '—')],
+    [t('admin.detail.field.created'), formatDate(a.created_at)],
+    [t('admin.detail.field.updated'), formatDate(a.updated_at || a.created_at)],
+    [t('admin.detail.field.due'), a.due_date ? formatDate(`${a.due_date}T12:00:00`, { withTime: false }) : '—'],
+    [t('admin.detail.field.replies'), String((a.history || []).filter((h) => h.type === 'reply').length)]
   ];
   $('#detail-fields').innerHTML = fieldRows.map(([label, value]) => `
     <div class="detail-row">
@@ -564,22 +744,22 @@ function renderDetail() {
           ${escapeHtml(String(f.name).replace(/^\d+-/, ''))}${f.size ? ` <small>(${escapeHtml(formatBytes(f.size))})</small>` : ''}
         </button>
       `).join('')
-    : '<span class="muted small">Əlavə fayl yoxdur.</span>';
+    : `<span class="muted small">${escapeHtml(t('admin.detail.noFiles'))}</span>`;
 
   const timeline = $('#detail-timeline');
   const history = [...(a.history || [])].sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
   timeline.innerHTML = history.map((h) => {
-    const label = HISTORY_TYPE_LABELS[h.type] || 'Qeyd';
+    const label = getHistoryTypeLabel(h.type);
     const cls = h.type === 'reply' ? 'tl-reply' : h.type === 'status' ? 'tl-status' : h.type === 'user_message' ? 'tl-user' : 'tl-default';
     let body;
     if (h.type === 'status' && h.status) {
-      body = `${escapeHtml(label)}: <strong>${escapeHtml(STATUSES[h.status]?.label || h.status)}</strong>${h.text ? ` — ${escapeHtml(h.text)}` : ''}`;
+      body = `${escapeHtml(label)}: <strong>${escapeHtml(getStatusLabel(h.status))}</strong>${h.text ? ` — ${escapeHtml(h.text)}` : ''}`;
     } else if (h.text) {
       body = escapeHtml(h.text);
     } else {
       body = escapeHtml(label);
     }
-    const who = h.by === 'admin' ? 'Admin' : h.by === 'user' ? 'Müraciətçi' : h.by === 'system' ? 'Sistem' : '';
+    const who = h.by === 'admin' ? t('admin.role.admin') : h.by === 'user' ? t('admin.role.applicant') : h.by === 'system' ? t('admin.role.system') : '';
     return `
       <li class="tl-item ${cls}">
         <span class="tl-dot" aria-hidden="true"></span>
@@ -593,15 +773,43 @@ function renderDetail() {
         </div>
       </li>
     `;
-  }).join('') || '<li class="tl-empty">Qeyd yoxdur.</li>';
+  }).join('') || `<li class="tl-empty">${escapeHtml(t('admin.detail.emptyHistory'))}</li>`;
 
   const statusSel = $('#d-status');
-  statusSel.innerHTML = STATUS_ORDER.map((s) => `<option value="${s}" ${s === a.status ? 'selected' : ''}>${escapeHtml(STATUSES[s].label)}</option>`).join('');
+  statusSel.innerHTML = STATUS_ORDER.map((s) => `<option value="${s}" ${s === a.status ? 'selected' : ''}>${escapeHtml(getStatusLabel(s))}</option>`).join('');
+
   const dirSel = $('#d-direction');
-  const currentDir = a.direction || cat.unit;
-  const directions = Array.from(new Set([currentDir, ...DIRECTIONS].filter(Boolean)));
-  dirSel.innerHTML = directions.map((d) => `<option value="${escapeHtml(d)}" ${d === currentDir ? 'selected' : ''}>${escapeHtml(d)}</option>`).join('');
+  const currentDirCanonical = a.direction || cat.unitCanonical || '';
+  const canonicalDirs = Array.from(new Set([currentDirCanonical, ...DIRECTIONS].filter(Boolean)));
+  dirSel.innerHTML = canonicalDirs.map((d) => {
+    const label = localizeUnit(d);
+    return `<option value="${escapeHtml(d)}" ${d === currentDirCanonical ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+  }).join('');
   $('#d-status-note').value = '';
+  const dueInput = $('#d-due');
+  if (dueInput) dueInput.value = a.due_date || '';
+
+  // E-poçt qutusu
+  const emailRow = $('#d-reply-email-row');
+  const emailCheck = $('#d-reply-email');
+  const emailHint = $('#d-reply-email-hint');
+  const hasEmail = !a.anonymous && Boolean(a.email);
+  if (emailRow) emailRow.hidden = !hasEmail;
+  if (emailCheck) {
+    if (!hasEmail) emailCheck.checked = false;
+    emailCheck.disabled = !hasEmail || !state.emailConfigured;
+  }
+  if (emailHint) {
+    if (!hasEmail) emailHint.textContent = t('admin.detail.emailNoAddress');
+    else if (!state.emailConfigured) emailHint.textContent = t('admin.detail.emailNotConfigured');
+    else emailHint.textContent = '';
+  }
+
+  const replyType = $('#d-reply-type');
+  if (replyType) {
+    const isNote = replyType.value === 'note';
+    if (emailRow) emailRow.hidden = isNote || !hasEmail;
+  }
 }
 
 function initDetailModal() {
@@ -615,6 +823,15 @@ function initDetailModal() {
     if (e.key === 'Escape' && !modal.hidden) closeModal('detail-modal');
   });
 
+  // Cavab növü «Qeyd» olsa e-poçt seçimi gizlənir
+  $('#d-reply-type')?.addEventListener('change', () => {
+    const a = state.detail;
+    const row = $('#d-reply-email-row');
+    if (!row || !a) return;
+    const hasEmail = !a.anonymous && Boolean(a.email);
+    row.hidden = $('#d-reply-type').value === 'note' || !hasEmail;
+  });
+
   $('#detail-attachments')?.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-admin-attachment]');
     if (!btn) return;
@@ -622,7 +839,7 @@ function initDetailModal() {
       const url = await getAttachmentUrl(btn.dataset.adminAttachment, 120);
       window.open(url, '_blank', 'noopener,noreferrer');
     } catch (err) {
-      showToast(err?.message || 'Faylı açmaq mümkün olmadı.', 'error');
+      showToast(err?.message || t('admin.detail.loadError'), 'error');
     }
   });
 
@@ -642,9 +859,40 @@ function initDetailModal() {
         replaceInList(updated);
         renderDetail();
       }
-      showToast('Status yeniləndi.', 'success');
+      showToast(t('admin.detail.saved'), 'success');
     } catch (err) {
-      showToast(err?.message || 'Status yenilənmədi.', 'error');
+      showToast(err?.message || t('admin.detail.saveFailed'), 'error');
+    } finally {
+      setLoading(btn, false);
+    }
+  });
+
+  // Son tarix
+  $('#d-due-save')?.addEventListener('click', async () => {
+    const a = state.detail;
+    if (!a) return;
+    const value = ($('#d-due')?.value || '').trim();
+    const btn = $('#d-due-save');
+    setLoading(btn, true);
+    try {
+      const fresh = await getAppeal(a.code);
+      if (!fresh) throw new Error(t('admin.detail.notFound'));
+      fresh.due_date = value || '';
+      fresh.history = fresh.history || [];
+      fresh.history.push({
+        id: `h-${Date.now().toString(36)}`,
+        at: new Date().toISOString(),
+        type: value ? 'deadline' : 'note',
+        text: value ? `${t('history.deadline')}: ${value}` : t('admin.detail.deadlineHint'),
+        by: 'admin'
+      });
+      const saved = await saveAppeal(fresh);
+      state.detail = saved;
+      replaceInList(saved);
+      renderDetail();
+      showToast(t('admin.detail.deadlineSaved'), 'success');
+    } catch (err) {
+      showToast(err?.message || t('admin.detail.saveFailed'), 'error');
     } finally {
       setLoading(btn, false);
     }
@@ -657,10 +905,11 @@ function initDetailModal() {
     const type = $('#d-reply-type').value;
     const text = ($('#d-reply-text').value || '').trim();
     if (text.length < 2) {
-      showToast('Mətn yazın.', 'error');
+      showToast(t('admin.detail.replyTextRequired'), 'error');
       return;
     }
     const resolve = $('#d-reply-resolve').checked;
+    const sendEmail = type === 'reply' && Boolean($('#d-reply-email')?.checked) && !a.anonymous && Boolean(a.email);
     const btn = $('#d-reply-submit');
     setLoading(btn, true);
     try {
@@ -668,7 +917,7 @@ function initDetailModal() {
       if (resolve && type === 'reply' && a.status !== 'resolved') {
         await updateAppealStatus(a.code, 'resolved', { note: 'Cavab göndərildi.', by: 'admin' });
       }
-      const updated = await getAppeal(a.code);
+      let updated = await getAppeal(a.code);
       if (updated) {
         state.detail = updated;
         replaceInList(updated);
@@ -676,9 +925,34 @@ function initDetailModal() {
       }
       $('#d-reply-text').value = '';
       $('#d-reply-resolve').checked = false;
-      showToast(type === 'reply' ? 'Cavab göndərildi.' : 'Qeyd əlavə olundu.', 'success');
+      showToast(type === 'reply' ? t('admin.detail.replySent') : t('admin.detail.noteAdded'), 'success');
+
+      // E-poçtla göndərmə (istəyə bağlı)
+      if (sendEmail) {
+        const res = await sendReplyEmail({
+          baseUrl: state.aiUrl || resolveAiBaseUrl(null),
+          to: a.email,
+          code: a.code,
+          subject: a.subject,
+          text,
+          fromLabel: CONFIG.site.organization
+        });
+        if (res.ok) {
+          showToast(t('admin.detail.emailSent', { to: a.email }), 'success', 4500);
+          updated = await getAppeal(a.code);
+          if (updated) {
+            state.detail = updated;
+            replaceInList(updated);
+            renderDetail();
+          }
+        } else if (res.notConfigured) {
+          showToast(t('admin.detail.emailNotConfigured'), 'error', 7000);
+        } else {
+          showToast(t('admin.detail.emailFailed', { msg: res.error || 'xəta' }), 'error', 6000);
+        }
+      }
     } catch (err) {
-      showToast(err?.message || 'Yazı əlavə olunmadı.', 'error');
+      showToast(err?.message || t('admin.detail.replyFailed'), 'error');
     } finally {
       setLoading(btn, false);
     }
@@ -687,7 +961,7 @@ function initDetailModal() {
   $('#d-delete')?.addEventListener('click', async () => {
     const a = state.detail;
     if (!a) return;
-    const confirmed = window.confirm(`«${a.code}» müraciətini silmək istədiyinizə əminmisiniz? Bu əməliyyat geri qaytarılmır.`);
+    const confirmed = window.confirm(t('admin.detail.deleteConfirm', { code: a.code }));
     if (!confirmed) return;
     const btn = $('#d-delete');
     setLoading(btn, true);
@@ -697,9 +971,9 @@ function initDetailModal() {
       state.detail = null;
       closeModal('detail-modal');
       renderCurrentView();
-      showToast('Müraciət silindi.', 'success');
+      showToast(t('admin.detail.deleted'), 'success');
     } catch (err) {
-      showToast(err?.message || 'Silinmədi.', 'error');
+      showToast(err?.message || t('admin.detail.deleteFailed'), 'error');
     } finally {
       setLoading(btn, false);
     }
@@ -727,27 +1001,43 @@ async function loadSettingsIntoForm() {
   const input = $('#s-ai-url');
   if (input) input.value = state.aiUrl;
   renderAiStatus(null);
+  checkEmailService();
+}
+
+async function checkEmailService() {
+  const wrap = $('#s-email-status');
+  if (!wrap) return;
+  const url = state.aiUrl || resolveAiBaseUrl(null);
+  const res = await getEmailStatus(url);
+  state.emailConfigured = Boolean(res.ok && res.configured);
+  if (wrap) {
+    wrap.innerHTML = `
+      <div class="detail-row"><dt>${escapeHtml(t('admin.settings.emailState'))}</dt><dd>${escapeHtml(state.emailConfigured ? t('admin.settings.emailOn') : t('admin.settings.emailOff'))}</dd></div>
+    `;
+  }
+  const a = state.detail;
+  if (a) renderDetail();
 }
 
 function renderAiStatus(result) {
   const wrap = $('#s-ai-status');
   if (!wrap) return;
   const current = state.aiUrl || CONFIG.ai.baseUrl;
-  let stateText = 'Yoxlanılmayıb';
+  let stateText = t('admin.settings.aiNotChecked');
   if (result) {
     if (result.ok) {
       const kb = result.data?.kb_count;
-      stateText = `Onlayn${kb ? ` · bilik bazası: ${kb}` : ''}`;
+      stateText = kb ? t('admin.settings.aiKb', { n: kb }) : t('admin.settings.aiOnline');
     } else {
-      stateText = `Əlçatan deyil (${result.error || 'xəta'})`;
+      stateText = t('admin.settings.aiOffline', { err: result.error || 'xəta' });
     }
   }
   wrap.innerHTML = `
-    <div class="detail-row"><dt>Aktiv ünvan (server)</dt><dd>${escapeHtml(state.aiUrl || '— (boşdur, yerli baza işlədilir)')}</dd></div>
-    <div class="detail-row"><dt>Standart ünvan (config)</dt><dd>${CONFIG.ai.baseUrl ? `<code>${escapeHtml(CONFIG.ai.baseUrl)}</code>` : '—'}</dd></div>
-    <div class="detail-row"><dt>Endpoint</dt><dd><code>POST /check-ticket</code></dd></div>
-    <div class="detail-row"><dt>Vəziyyət</dt><dd>${escapeHtml(stateText)}</dd></div>
-    <div class="detail-row"><dt>Yoxlanan ünvan</dt><dd>${escapeHtml(result?.url || current)}</dd></div>
+    <div class="detail-row"><dt>${escapeHtml(t('admin.settings.aiActive'))}</dt><dd>${escapeHtml(state.aiUrl || t('admin.settings.aiEmpty'))}</dd></div>
+    <div class="detail-row"><dt>${escapeHtml(t('admin.settings.aiDefault'))}</dt><dd>${CONFIG.ai.baseUrl ? `<code>${escapeHtml(CONFIG.ai.baseUrl)}</code>` : '—'}</dd></div>
+    <div class="detail-row"><dt>${escapeHtml(t('admin.settings.aiEndpoint'))}</dt><dd><code>POST /check-ticket</code></dd></div>
+    <div class="detail-row"><dt>${escapeHtml(t('admin.settings.aiState'))}</dt><dd>${escapeHtml(stateText)}</dd></div>
+    <div class="detail-row"><dt>${escapeHtml(t('admin.settings.aiChecked'))}</dt><dd>${escapeHtml(result?.url || current)}</dd></div>
   `;
 }
 
@@ -757,10 +1047,10 @@ function renderSettings() {
     const total = state.appeals.length;
     const anon = state.appeals.filter((a) => a.anonymous).length;
     info.innerHTML = `
-      <div class="detail-row"><dt>Supabase layihəsi</dt><dd>${escapeHtml(CONFIG.supabase.url.replace('https://', '').replace('.supabase.co', ''))}</dd></div>
-      <div class="detail-row"><dt>Bucket</dt><dd><code>${escapeHtml(CONFIG.supabase.bucket)}</code></dd></div>
-      <div class="detail-row"><dt>Yüklənmiş müraciət</dt><dd>${total} (anonim: ${anon})</dd></div>
-      <div class="detail-row"><dt>Oxunmayan fayl</dt><dd>${state.failed.length}</dd></div>
+      <div class="detail-row"><dt>${escapeHtml(t('admin.settings.storageProject'))}</dt><dd>${escapeHtml(CONFIG.supabase.url.replace('https://', '').replace('.supabase.co', ''))}</dd></div>
+      <div class="detail-row"><dt>${escapeHtml(t('admin.settings.storageBucket'))}</dt><dd><code>${escapeHtml(CONFIG.supabase.bucket)}</code></dd></div>
+      <div class="detail-row"><dt>${escapeHtml(t('admin.settings.storageCount'))}</dt><dd>${total} (${escapeHtml(t('admin.kpi.anonymous'))}: ${anon})</dd></div>
+      <div class="detail-row"><dt>${escapeHtml(t('admin.settings.storageFailed'))}</dt><dd>${state.failed.length}</dd></div>
     `;
   }
 
@@ -780,7 +1070,7 @@ function initSettingsControls() {
     const raw = ($('#s-ai-url')?.value || '').trim();
     const url = raw ? normalizeUrl(raw) : '';
     if (url && !/^https?:\/\/[^\s]+$/i.test(url)) {
-      showToast('Ünvan https:// ilə başlamalıdır.', 'error');
+      showToast(t('admin.settings.aiUrlInvalid'), 'error');
       return;
     }
     const btn = $('#s-ai-save');
@@ -792,9 +1082,10 @@ function initSettingsControls() {
       if (input) input.value = state.aiUrl;
       try { localStorage.removeItem(CONFIG.storageKeys.aiUrl); } catch { /* */ }
       renderAiStatus(null);
-      showToast(url ? 'AI servisinin ünvanı yadda saxlanıldı.' : 'Ünvan silindi — sayt yerli bazadan cavab verəcək.', 'success');
+      checkEmailService();
+      showToast(url ? t('admin.settings.aiUrlSaved') : t('admin.settings.aiUrlCleared'), 'success');
     } catch (err) {
-      showToast(err?.message || 'Yadda saxlanmadı.', 'error');
+      showToast(err?.message || t('admin.settings.aiSaveFailed'), 'error');
     } finally {
       setLoading(btn, false);
     }
@@ -804,7 +1095,7 @@ function initSettingsControls() {
     const raw = ($('#s-ai-url')?.value || '').trim();
     const url = raw ? normalizeUrl(raw) : (state.aiUrl || CONFIG.ai.baseUrl);
     if (!url) {
-      showToast('Ünvanı yazın və ya AI servisini Render-də qaldırıb ünvanını buraya əlavə edin.', 'info');
+      showToast(t('admin.settings.aiTestNoUrl'), 'info');
       return;
     }
     const btn = $('#s-ai-test');
@@ -813,8 +1104,8 @@ function initSettingsControls() {
     try {
       const res = await pingAi(url);
       renderAiStatus({ ...res, url });
-      if (res.ok) showToast('AI servisi onlayndır.', 'success');
-      else showToast(`AI servisi əlçatan deyil: ${res.error || 'xəta'}`, 'error');
+      if (res.ok) showToast(t('admin.settings.aiOnlineToast'), 'success');
+      else showToast(t('admin.settings.aiOfflineToast', { err: res.error || 'xəta' }), 'error');
     } finally {
       setLoading(btn, false);
     }
@@ -822,12 +1113,12 @@ function initSettingsControls() {
 
   $('#s-export-json')?.addEventListener('click', () => {
     if (!state.appeals.length) {
-      showToast('İxrac üçün məlumat yoxdur.', 'info');
+      showToast(t('admin.settings.exportEmpty'), 'info');
       return;
     }
     const stamp = new Date().toISOString().slice(0, 10);
     downloadFile(`bdu-muracietler-${stamp}.json`, JSON.stringify(state.appeals, null, 2), 'application/json');
-    showToast(`${state.appeals.length} müraciət JSON faylına ixrac olundu.`, 'success');
+    showToast(t('admin.settings.exportJsonDone', { n: state.appeals.length }), 'success');
   });
 
   $('#s-export-csv')?.addEventListener('click', () => {
@@ -857,11 +1148,31 @@ function initAdminUI() {
   setView('dashboard');
 }
 
-function init() {
-  enterAdmin();
+/** Dil dəyişdikdə bütün interfeysi yeniləyir */
+function handleLangChange() {
+  applyTranslations(document);
+  const title = $('#admin-view-title');
+  if (title) title.textContent = viewTitle(state.view);
+  const userLabel = $('#admin-user-label');
+  if (userLabel) userLabel.textContent = adminLabel();
   renderSetupBanner();
-  loadAllAppeals();
-  loadSettingsIntoForm();
+  renderCurrentView();
+  renderAiStatus(null);
+  if (state.detail) renderDetail();
+}
+
+function init() {
+  initTheme();
+  $$('select[data-lang-select]').forEach((sel) => initLangSelect(sel));
+  applyTranslations(document);
+  initLoginUi();
+  onLangChange(() => handleLangChange());
+
+  if (readSession()) {
+    enterAdmin();
+  } else {
+    showLogin();
+  }
 }
 
 if (document.readyState === 'loading') {
@@ -869,3 +1180,5 @@ if (document.readyState === 'loading') {
 } else {
   init();
 }
+
+void categoryUnitCanonical;

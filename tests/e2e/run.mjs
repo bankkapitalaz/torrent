@@ -180,9 +180,13 @@ try {
   admin.on('pageerror', (e) => adminErrors.push(e.message));
   admin.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) adminErrors.push(`console: ${m.text()}`); });
   await admin.goto(`${BASE}/admin.html`, { waitUntil: 'domcontentloaded' });
-  // İdarəetmə paneli açıq giriş rejimindədir (login tələb olunmur)
+  // İdarəetmə panelinə giriş: istifadəçi adı "torrent", şifrə "0618"
+  await admin.waitForSelector('#login-screen:not([hidden])', { timeout: 8000 });
+  await admin.fill('#login-user', 'torrent');
+  await admin.fill('#login-pass', '0618');
+  await admin.click('#login-submit');
   await admin.waitForSelector('#admin-app:not([hidden])', { timeout: 8000 });
-  check('Admin: giriş tələb olunmadan açılır', true);
+  check('Admin: torrent / 0618 ilə girişedir', true);
 
   const asideBox = await admin.locator('.admin-side').boundingBox();
   const mainBox = await admin.locator('.admin-main').boundingBox();

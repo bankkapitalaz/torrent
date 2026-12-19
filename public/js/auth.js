@@ -11,6 +11,7 @@
  */
 import { CONFIG } from './config.js';
 import { getSupabase, supabaseUnavailableReason } from './supabase.js';
+import { t } from './i18n/index.js';
 
 const authState = {
   ready: false,
@@ -58,46 +59,46 @@ export function translateAuthError(error) {
   const message = String(error?.message || error?.msg || '').toLowerCase();
 
   if (code === 'invalid_credentials' || /invalid login credentials|invalid_credentials/.test(message)) {
-    return 'E-poçt və ya şifrə yanlışdır.';
+    return t('auth.err.invalidCredentials');
   }
   if (code === 'email_not_confirmed' || /email not confirmed/.test(message)) {
-    return 'E-poçt hələ təsdiqlənməyib. E-poçtunuza gələn təsdiq linkinə klikləyin (Spam qovluğuna da baxın).';
+    return t('auth.err.emailNotConfirmed');
   }
   if (code === 'user_already_exists' || code === 'email_exists' || /already been registered|already registered|already exists/.test(message)) {
-    return 'Bu e-poçt ilə hesab artıq mövcuddur. «Giriş» bölməsindən daxil olun.';
+    return t('auth.err.userExists');
   }
   if (code === 'weak_password' || /password should be at least|weak password/.test(message)) {
-    return `Şifrə çox zəifdir. Ən azı ${CONFIG.auth.minPasswordLength} simvol, hərf və rəqəm istifadə edin.`;
+    return t('auth.err.weakPassword', { n: CONFIG.auth.minPasswordLength });
   }
   if (code === 'email_address_invalid' || /email address .* is invalid|unable to validate email address/.test(message)) {
-    return 'E-poçt ünvanı qəbul edilmir. Başqa e-poçt ünvanı yazın.';
+    return t('auth.err.emailInvalid');
   }
   if (code === 'email_address_not_authorized' || /not authorized/.test(message)) {
-    return 'Bu e-poçt ünvanına göndəriş hazırda məhdudlaşdırılıb.';
+    return t('auth.err.emailNotAuthorized');
   }
   if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit' || /rate limit|too many requests/.test(message)) {
-    return 'Çox sayda cəhd edildi. Bir neçə dəqiqə sonra yenidən cəhd edin.';
+    return t('auth.err.rateLimit');
   }
   if (code === 'signup_disabled' || /signups not allowed/.test(message)) {
-    return 'Yeni qeydiyyat hazırda bağlıdır.';
+    return t('auth.err.signupDisabled');
   }
   if (code === 'otp_expired' || /link is invalid or has expired|expired/.test(message)) {
-    return 'Linkin vaxtı bitib və ya artıq istifadə olunub. Yeni link tələb edin.';
+    return t('auth.err.otpExpired');
   }
   if (code === 'session_not_found' || code === 'refresh_token_not_found' || /session.*not found/.test(message)) {
-    return 'Sessiyanın vaxtı bitib. Yenidən daxil olun.';
+    return t('auth.err.sessionNotFound');
   }
   if (code === 'same_password' || /should be different from the old password/.test(message)) {
-    return 'Yeni şifrə köhnə şifrədən fərqli olmalıdır.';
+    return t('auth.err.samePassword');
   }
   if (code === 'reauthentication_needed') {
-    return 'Təhlükəsizlik üçün yenidən daxil olun və əməliyyatı təkrarlayın.';
+    return t('auth.err.reauthNeeded');
   }
   if (error?.name === 'AuthRetryableFetchError' || /failed to fetch|network|load failed/.test(message)) {
-    return 'Şəbəkə xətası: Supabase-ə qoşulmaq mümkün olmadı. İnternetinizi yoxlayın.';
+    return t('auth.err.network');
   }
-  if (!message) return 'Əməliyyat alınmadı. Yenidən cəhd edin.';
-  return error?.message || 'Əməliyyat alınmadı. Yenidən cəhd edin.';
+  if (!message) return t('auth.err.generic');
+  return error?.message || t('auth.err.generic');
 }
 
 function fail(error) {
@@ -193,7 +194,7 @@ export async function refreshProfile() {
 export async function updateProfile(patch) {
   const sb = getSupabase();
   if (!sb) return { ok: false, message: supabaseUnavailableReason() || 'Supabase əlçatan deyil.' };
-  if (!authState.user) return { ok: false, message: 'Bu əməliyyat üçün hesabınıza daxil olun.' };
+  if (!authState.user) return { ok: false, message: t('account.tab.login') };
 
   const user = authState.user;
   const clean = {
@@ -206,7 +207,7 @@ export async function updateProfile(patch) {
   };
 
   if (clean.full_name.length < 2) {
-    return { ok: false, message: 'Ad və soyad ən azı 2 simvol olmalıdır.', field: 'full_name' };
+    return { ok: false, message: t('account.err.nameShort'), field: 'full_name' };
   }
 
   const { data, error } = await sb
@@ -278,7 +279,7 @@ export async function signUp({ email, password, displayName = '' }) {
     return {
       ok: true,
       needsConfirmation: true,
-      message: 'Qeydiyyat alındı. E-poçtunuza gələn təsdiq linkinə klikləyin — sonra hesabınıza daxil ola biləcəksiniz.'
+      message: t('account.msg.signupConfirm')
     };
   }
   return { ok: true, session: data.session, needsConfirmation: false };
@@ -318,7 +319,7 @@ export async function requestPasswordReset(email) {
   if (error) return fail(error);
   return {
     ok: true,
-    message: 'Şifrə bərpası üçün link e-poçtunuza göndərildi. E-poçtunuzu yoxlayın (Spam qovluğuna da baxın).'
+    message: t('account.msg.resetSent')
   };
 }
 
@@ -329,7 +330,7 @@ export async function updatePassword(newPassword) {
   if (error) return fail(error);
   authState.recovery = false;
   emit();
-  return { ok: true, message: 'Şifrəniz yeniləndi.' };
+  return { ok: true, message: t('account.toast.pwUpdated') };
 }
 
 export function clearRecovery() {

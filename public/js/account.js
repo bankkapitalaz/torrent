@@ -6,17 +6,19 @@
  *   • Şifrə bərpası (e-poçt linki → yeni şifrə)
  *   • Profil (ad, e-poçt, telefon, fakültə, təhsil səviyyəsi, tələbə ID, bio)
  *   • «Müraciətlərim» siyahısı (user_appeals cədvəli + Storage JSON-lar)
+ *
+ * Çoxdillilik: i18n/index.js (az · en · ru · tr)
  */
 import { CONFIG } from './config.js';
-import { FACULTY_OPTIONS, STUDY_LEVELS, STATUSES } from './constants.js';
+import { FACULTY_OPTIONS, STUDY_LEVELS, STATUSES, localizeFaculty } from './constants.js';
 import {
   initAuth, getAuthState, subscribeAuth, signIn, signUp, signOut,
-  requestPasswordReset, updatePassword, updateProfile, clearRecovery,
-  translateAuthError
+  requestPasswordReset, updatePassword, updateProfile, clearRecovery
 } from './auth.js';
 import { listUserAppeals } from './store.js';
 import { escapeHtml, formatDate, truncate } from './utils.js';
 import { $, showToast, setLoading } from './ui.js';
+import { t, onLangChange } from './i18n/index.js';
 
 const MIN_PW = CONFIG.auth.minPasswordLength || 8;
 
@@ -41,10 +43,10 @@ export function isValidEmail(value) {
 
 export function passwordProblem(password, { confirm = null, email = '' } = {}) {
   const pw = String(password || '');
-  if (pw.length < MIN_PW) return `Şifrə ən azı ${MIN_PW} simvol olmalıdır.`;
-  if (!/[A-Za-zƏə]/.test(pw) || !/\d/.test(pw)) return 'Şifrədə hərflər və ən azı bir rəqəm olmalıdır.';
-  if (email && pw.toLowerCase().includes(String(email).trim().toLowerCase())) return 'Şifrə e-poçt ünvanı ilə eyni ola bilməz.';
-  if (confirm !== null && pw !== confirm) return 'Şifrələr uyğun gəlmir.';
+  if (pw.length < MIN_PW) return t('account.err.pwShort', { n: MIN_PW });
+  if (!/[A-Za-zƏə]/.test(pw) || !/\d/.test(pw)) return t('account.err.pwChars');
+  if (email && pw.toLowerCase().includes(String(email).trim().toLowerCase())) return t('account.err.pwSameEmail');
+  if (confirm !== null && pw !== confirm) return t('account.err.pwMismatch');
   return '';
 }
 
@@ -53,8 +55,8 @@ function pwField(id, name, label, autoComplete, placeholder = '') {
     <div class="field">
       <label for="${id}">${label}</label>
       <div class="password-field">
-        <input type="password" id="${id}" name="${name}" autocomplete="${autoComplete}" placeholder="${placeholder}" autocapitalize="none" autocorrect="off" spellcheck="false" required>
-        <button type="button" class="password-toggle" data-toggle-password="${id}" aria-label="Şifrəni göstər" aria-pressed="false" title="Şifrəni göstər" tabindex="-1">
+        <input type="password" id="${id}" name="${name}" autocomplete="${autoComplete}" placeholder="${escapeHtml(placeholder)}" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+        <button type="button" class="password-toggle" data-toggle-password="${id}" aria-label="${escapeHtml(t('account.showPw'))}" aria-pressed="false" title="${escapeHtml(t('account.showPw'))}" tabindex="-1">
           <i class="fa-regular fa-eye" aria-hidden="true"></i>
         </button>
       </div>
@@ -65,7 +67,7 @@ function emailField(id, name, label, autoComplete, placeholder = 'ad@example.com
   return `
     <div class="field">
       <label for="${id}">${label}</label>
-      <input type="email" id="${id}" name="${name}" autocomplete="${autoComplete}" inputmode="email" placeholder="${placeholder}" value="${escapeHtml(value)}" required>
+      <input type="email" id="${id}" name="${name}" autocomplete="${autoComplete}" inputmode="email" placeholder="${escapeHtml(placeholder)}" value="${escapeHtml(value)}" required>
     </div>`;
 }
 
@@ -96,67 +98,67 @@ function renderTabs(active) {
       <i class="fa-solid ${icon}" aria-hidden="true"></i> ${label}
     </button>`;
   return `
-    <div class="account-tabs" role="tablist" aria-label="Hesab bölmələri">
-      ${tab('login', 'Giriş', 'fa-right-to-bracket')}
-      ${tab('signup', 'Qeydiyyat', 'fa-user-plus')}
-      ${tab('forgot', 'Şifrəni unutdum', 'fa-key')}
+    <div class="account-tabs" role="tablist" aria-label="${escapeHtml(t('account.tabsLabel'))}">
+      ${tab('login', escapeHtml(t('account.tab.login')), 'fa-right-to-bracket')}
+      ${tab('signup', escapeHtml(t('account.tab.signup')), 'fa-user-plus')}
+      ${tab('forgot', escapeHtml(t('account.tab.forgot')), 'fa-key')}
     </div>`;
 }
 
 function templateLogin() {
   return `
     <form class="form-card account-card" id="login-form-acc" novalidate autocomplete="on">
-      <h2 class="step-title">Hesabınıza daxil olun</h2>
-      <p class="muted small">E-poçt və şifrənizlə daxil olun. Sessiya bu cihazda saxlanılır.</p>
-      ${emailField('login-email', 'email', 'E-poçt', 'username')}
-      ${pwField('login-password', 'password', 'Şifrə', 'current-password')}
+      <h2 class="step-title">${escapeHtml(t('account.login.title'))}</h2>
+      <p class="muted small">${escapeHtml(t('account.login.sub'))}</p>
+      ${emailField('login-email', 'email', escapeHtml(t('account.email')), 'username')}
+      ${pwField('login-password', 'password', escapeHtml(t('account.password')), 'current-password')}
       ${alertBox('login-alert')}
       <div class="form-actions">
-        <button type="button" class="btn btn-link" data-account-tab="forgot">Şifrəni unutmusunuz?</button>
+        <button type="button" class="btn btn-link" data-account-tab="forgot">${escapeHtml(t('account.login.forgotLink'))}</button>
         <button type="submit" class="btn btn-primary" id="login-acc-submit">
-          <span class="btn-label"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> Daxil ol</span>
-          <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Yoxlanılır…</span>
+          <span class="btn-label"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> ${escapeHtml(t('account.login.btn'))}</span>
+          <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> ${escapeHtml(t('account.login.checking'))}</span>
         </button>
       </div>
-      <p class="account-alt">Hesabınız yoxdur? <button type="button" class="btn-link" data-account-tab="signup">Qeydiyyatdan keçin</button></p>
+      <p class="account-alt">${escapeHtml(t('account.login.noAccount'))} <button type="button" class="btn-link" data-account-tab="signup">${escapeHtml(t('account.login.goSignup'))}</button></p>
     </form>`;
 }
 
 function templateSignup() {
   return `
     <form class="form-card account-card" id="signup-form-acc" novalidate autocomplete="on">
-      <h2 class="step-title">Yeni hesab yaradın</h2>
-      <p class="muted small">Qeydiyyatdan sonra müraciətlərinizi şəxsi hesabınızdan izləyə biləcəksiniz.</p>
+      <h2 class="step-title">${escapeHtml(t('account.signup.title'))}</h2>
+      <p class="muted small">${escapeHtml(t('account.signup.sub'))}</p>
       <div class="field">
-        <label for="signup-name">Ad və soyad</label>
-        <input type="text" id="signup-name" name="display_name" autocomplete="name" maxlength="120" placeholder="Məsələn: Ayan Məmmədova" required>
+        <label for="signup-name">${escapeHtml(t('account.name'))}</label>
+        <input type="text" id="signup-name" name="display_name" autocomplete="name" maxlength="120" placeholder="${escapeHtml(t('account.namePh'))}" required>
       </div>
-      ${emailField('signup-email', 'email', 'E-poçt', 'email')}
-      ${pwField('signup-password', 'password', 'Şifrə', 'new-password', `Ən azı ${MIN_PW} simvol, hərf və rəqəm`)}
-      ${pwField('signup-password2', 'password2', 'Şifrənin təkrarı', 'new-password')}
+      ${emailField('signup-email', 'email', escapeHtml(t('account.email')), 'email')}
+      ${pwField('signup-password', 'password', escapeHtml(t('account.password')), 'new-password', t('account.pwPh', { n: MIN_PW }))}
+      ${pwField('signup-password2', 'password2', escapeHtml(t('account.pw2')), 'new-password')}
       ${alertBox('signup-alert')}
       <div class="form-actions">
         <button type="submit" class="btn btn-primary" id="signup-acc-submit">
-          <span class="btn-label"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Qeydiyyatdan keç</span>
-          <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Göndərilir…</span>
+          <span class="btn-label"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> ${escapeHtml(t('account.signup.btn'))}</span>
+          <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> ${escapeHtml(t('account.signup.sending'))}</span>
         </button>
       </div>
-      <p class="account-alt">Artıq hesabınız var? <button type="button" class="btn-link" data-account-tab="login">Daxil olun</button></p>
+      <p class="account-alt">${escapeHtml(t('account.signup.hasAccount'))} <button type="button" class="btn-link" data-account-tab="login">${escapeHtml(t('account.signup.goLogin'))}</button></p>
     </form>`;
 }
 
 function templateForgot() {
   return `
     <form class="form-card account-card" id="forgot-form-acc" novalidate autocomplete="on">
-      <h2 class="step-title">Şifrənizi bərpa edin</h2>
-      <p class="muted small">E-poçt ünvanınızı yazın — şifrə yeniləmə linki göndəriləcək.</p>
-      ${emailField('forgot-email', 'email', 'E-poçt', 'email')}
+      <h2 class="step-title">${escapeHtml(t('account.forgot.title'))}</h2>
+      <p class="muted small">${escapeHtml(t('account.forgot.sub'))}</p>
+      ${emailField('forgot-email', 'email', escapeHtml(t('account.email')), 'email')}
       ${alertBox('forgot-alert')}
       <div class="form-actions">
-        <button type="button" class="btn btn-outline" data-account-tab="login"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Geri</button>
+        <button type="button" class="btn btn-outline" data-account-tab="login"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> ${escapeHtml(t('common.back'))}</button>
         <button type="submit" class="btn btn-primary" id="forgot-acc-submit">
-          <span class="btn-label"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Link göndər</span>
-          <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Göndərilir…</span>
+          <span class="btn-label"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> ${escapeHtml(t('account.forgot.btn'))}</span>
+          <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> ${escapeHtml(t('account.forgot.sending'))}</span>
         </button>
       </div>
     </form>`;
@@ -165,15 +167,15 @@ function templateForgot() {
 function templateRecovery() {
   return `
     <form class="form-card account-card" id="recovery-form" novalidate>
-      <h2 class="step-title">Yeni şifrə təyin edin</h2>
-      <p class="muted small">Bərpa linki təsdiqləndi. Yeni şifrənizi yazın.</p>
-      ${pwField('recovery-password', 'password', 'Yeni şifrə', 'new-password', `Ən azı ${MIN_PW} simvol, hərf və rəqəm`)}
-      ${pwField('recovery-password2', 'password2', 'Yeni şifrənin təkrarı', 'new-password')}
+      <h2 class="step-title">${escapeHtml(t('account.rec.title'))}</h2>
+      <p class="muted small">${escapeHtml(t('account.rec.sub'))}</p>
+      ${pwField('recovery-password', 'password', escapeHtml(t('account.rec.new')), 'new-password', t('account.pwPh', { n: MIN_PW }))}
+      ${pwField('recovery-password2', 'password2', escapeHtml(t('account.rec.new2')), 'new-password')}
       ${alertBox('recovery-alert')}
       <div class="form-actions">
         <button type="submit" class="btn btn-primary" id="recovery-submit">
-          <span class="btn-label"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Şifrəni yenilə</span>
-          <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Yenilənir…</span>
+          <span class="btn-label"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> ${escapeHtml(t('account.rec.btn'))}</span>
+          <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> ${escapeHtml(t('account.rec.updating'))}</span>
         </button>
       </div>
     </form>`;
@@ -182,62 +184,63 @@ function templateRecovery() {
 function templateProfile(auth) {
   const p = auth.profile || {};
   const user = auth.user || {};
-  const facultyOptions = ['<option value="">Seçin (istəyə bağlı)</option>']
-    .concat(FACULTY_OPTIONS.map((f) => `<option value="${escapeHtml(f)}" ${p.faculty === f ? 'selected' : ''}>${escapeHtml(f)}</option>`))
+  const optLabel = escapeHtml(t('apply.facultyPh'));
+  const facultyOptions = [`<option value="">${optLabel}</option>`]
+    .concat(FACULTY_OPTIONS.map((f) => `<option value="${escapeHtml(f)}" ${p.faculty === f ? 'selected' : ''}>${escapeHtml(localizeFaculty(f))}</option>`))
     .join('');
-  const levelOptions = ['<option value="">Seçin (istəyə bağlı)</option>']
+  const levelOptions = [`<option value="">${optLabel}</option>`]
     .concat(STUDY_LEVELS.map((s) => `<option value="${escapeHtml(s.id)}" ${p.study_level === s.id ? 'selected' : ''}>${escapeHtml(s.label)}</option>`))
     .join('');
 
   const setupNote = auth.profileTableMissing
-    ? `<div class="form-alert form-alert-info" role="status"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>Profil cədvəli hələ yaradılmayıb. Supabase SQL Editor-də <code>supabase/schema.sql</code> skriptini işlədin — <a href="${escapeHtml(CONFIG.supabase.sqlEditorUrl)}" target="_blank" rel="noopener noreferrer">SQL Editor</a>.</span></div>`
+    ? `<div class="form-alert form-alert-info" role="status"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>${t('account.profile.missing', { url: escapeHtml(CONFIG.supabase.sqlEditorUrl) })}</span></div>`
     : '';
 
   return `
     <div class="account-grid">
       <section class="form-card account-card">
-        <h2 class="step-title"><i class="fa-solid fa-id-card" aria-hidden="true"></i> Şəxsi hesab</h2>
-        <p class="muted small">Hesab: <strong>${escapeHtml(user.email || p.email || '')}</strong></p>
+        <h2 class="step-title"><i class="fa-solid fa-id-card" aria-hidden="true"></i> ${escapeHtml(t('account.profile.title'))}</h2>
+        <p class="muted small">${escapeHtml(t('account.profile.account'))} <strong>${escapeHtml(user.email || p.email || '')}</strong></p>
         ${setupNote}
         <form id="profile-form" novalidate>
           <div class="field">
-            <label for="profile-email">E-poçt</label>
+            <label for="profile-email">${escapeHtml(t('account.email'))}</label>
             <input type="email" id="profile-email" value="${escapeHtml(user.email || p.email || '')}" readonly disabled>
-            <p class="hint">E-poçt dəyişdirilə bilməz.</p>
+            <p class="hint">${escapeHtml(t('account.profile.emailReadonly'))}</p>
           </div>
           <div class="field">
-            <label for="profile-name">Ad və soyad</label>
-            <input type="text" id="profile-name" name="full_name" maxlength="120" value="${escapeHtml(p.full_name || '')}" placeholder="Məsələn: Ayan Məmmədova">
+            <label for="profile-name">${escapeHtml(t('account.name'))}</label>
+            <input type="text" id="profile-name" name="full_name" maxlength="120" value="${escapeHtml(p.full_name || '')}" placeholder="${escapeHtml(t('account.namePh'))}">
           </div>
           <div class="field-row">
             <div class="field">
-              <label for="profile-phone">Telefon</label>
+              <label for="profile-phone">${escapeHtml(t('account.profile.phone'))}</label>
               <input type="tel" id="profile-phone" name="phone" maxlength="30" value="${escapeHtml(p.phone || '')}" placeholder="+994 50 000 00 00">
             </div>
             <div class="field">
-              <label for="profile-student-id">Tələbə / işçi ID</label>
+              <label for="profile-student-id">${escapeHtml(t('account.profile.studentId'))}</label>
               <input type="text" id="profile-student-id" name="student_id" maxlength="30" value="${escapeHtml(p.student_id || '')}">
             </div>
           </div>
           <div class="field-row">
             <div class="field">
-              <label for="profile-faculty">Fakültə / bölmə</label>
+              <label for="profile-faculty">${escapeHtml(t('account.profile.faculty'))}</label>
               <select id="profile-faculty" name="faculty">${facultyOptions}</select>
             </div>
             <div class="field">
-              <label for="profile-level">Təhsil səviyyəsi</label>
+              <label for="profile-level">${escapeHtml(t('account.profile.level'))}</label>
               <select id="profile-level" name="study_level">${levelOptions}</select>
             </div>
           </div>
           <div class="field">
-            <label for="profile-bio">Haqqınızda (istəyə bağlı)</label>
-            <textarea id="profile-bio" name="bio" rows="3" maxlength="1000" placeholder="Qısa məlumat…">${escapeHtml(p.bio || '')}</textarea>
+            <label for="profile-bio">${escapeHtml(t('account.profile.bio'))}</label>
+            <textarea id="profile-bio" name="bio" rows="3" maxlength="1000" placeholder="${escapeHtml(t('account.profile.bioPh'))}">${escapeHtml(p.bio || '')}</textarea>
           </div>
           ${alertBox('profile-alert')}
           <div class="form-actions">
             <button type="submit" class="btn btn-primary" id="profile-save">
-              <span class="btn-label"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Yadda saxla</span>
-              <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Saxlanılır…</span>
+              <span class="btn-label"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> ${escapeHtml(t('account.profile.save'))}</span>
+              <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> ${escapeHtml(t('account.profile.saving'))}</span>
             </button>
           </div>
         </form>
@@ -245,27 +248,27 @@ function templateProfile(auth) {
 
       <div class="account-side">
         <section class="form-card account-card">
-          <h2 class="step-title"><i class="fa-solid fa-lock" aria-hidden="true"></i> Şifrəni dəyişdir</h2>
+          <h2 class="step-title"><i class="fa-solid fa-lock" aria-hidden="true"></i> ${escapeHtml(t('account.pw.title'))}</h2>
           <form id="change-password-form" novalidate>
-            ${pwField('chg-password', 'password', 'Yeni şifrə', 'new-password', `Ən azı ${MIN_PW} simvol`)}
-            ${pwField('chg-password2', 'password2', 'Yeni şifrənin təkrarı', 'new-password')}
+            ${pwField('chg-password', 'password', escapeHtml(t('account.pw.new')), 'new-password', t('account.pwPh', { n: MIN_PW }))}
+            ${pwField('chg-password2', 'password2', escapeHtml(t('account.pw.new2')), 'new-password')}
             ${alertBox('chg-alert')}
             <div class="form-actions">
               <button type="submit" class="btn btn-outline" id="chg-submit">
-                <span class="btn-label">Şifrəni yenilə</span>
-                <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Yenilənir…</span>
+                <span class="btn-label">${escapeHtml(t('account.pw.btn'))}</span>
+                <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> ${escapeHtml(t('account.rec.updating'))}</span>
               </button>
             </div>
           </form>
         </section>
 
         <section class="form-card account-card">
-          <h2 class="step-title"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> Müraciətlərim</h2>
-          <p class="muted small">Hesabınıza bağlı müraciətlər.</p>
-          <div id="my-appeals-list" class="my-appeals"><p class="muted small">Yüklənir…</p></div>
+          <h2 class="step-title"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> ${escapeHtml(t('account.my.title'))}</h2>
+          <p class="muted small">${escapeHtml(t('account.my.sub'))}</p>
+          <div id="my-appeals-list" class="my-appeals"><p class="muted small">${escapeHtml(t('common.loading'))}</p></div>
           <div class="form-actions">
-            <button type="button" class="btn btn-outline btn-sm" id="my-appeals-refresh"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Yenilə</button>
-            <button type="button" class="btn btn-danger btn-sm" id="account-logout"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Hesabdan çıxış</button>
+            <button type="button" class="btn btn-outline btn-sm" id="my-appeals-refresh"><i class="fa-solid fa-rotate" aria-hidden="true"></i> ${escapeHtml(t('account.my.refresh'))}</button>
+            <button type="button" class="btn btn-danger btn-sm" id="account-logout"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> ${escapeHtml(t('account.my.logout'))}</button>
           </div>
         </section>
       </div>
@@ -284,7 +287,7 @@ function renderAccount(force = false) {
   if (stateEl) {
     stateEl.innerHTML = auth.user
       ? `<span class="account-chip is-in"><i class="fa-solid fa-circle-user" aria-hidden="true"></i> ${escapeHtml((auth.profile && auth.profile.full_name) || auth.user.email || 'Hesab')}</span>`
-      : '<span class="account-chip"><i class="fa-solid fa-circle-user" aria-hidden="true"></i> Qonaq (giriş edilməyib)</span>';
+      : `<span class="account-chip"><i class="fa-solid fa-circle-user" aria-hidden="true"></i> ${escapeHtml(t('account.guest'))}</span>`;
   }
 
   /* Vacib: auth vəziyyəti hər dəyişəndə (token yenilənməsi, INITIAL_SESSION və s.)
@@ -326,7 +329,7 @@ async function loadMyAppeals() {
     return;
   }
   ui.myAppealsLoading = true;
-  box.innerHTML = '<p class="muted small">Yüklənir…</p>';
+  box.innerHTML = `<p class="muted small">${escapeHtml(t('common.loading'))}</p>`;
   try {
     const res = await listUserAppeals(auth.user.id);
     ui.myAppeals = res.appeals || [];
@@ -345,11 +348,11 @@ function renderMyAppeals() {
   const box = $('#my-appeals-list');
   if (!box) return;
   if (ui.myAppealsMissing) {
-    box.innerHTML = '<p class="muted small">Müraciət əlaqəsi cədvəli (user_appeals) hələ yaradılmayıb — supabase/schema.sql skriptini işlədin.</p>';
+    box.innerHTML = `<p class="muted small">${escapeHtml(t('account.my.missing'))}</p>`;
     return;
   }
   if (!ui.myAppeals.length) {
-    box.innerHTML = '<p class="muted small">Hesabınıza bağlı müraciət yoxdur. Giriş etdiyiniz halda göndərdiyiniz müraciətlər burada görünür.</p>';
+    box.innerHTML = `<p class="muted small">${escapeHtml(t('account.my.empty'))}</p>`;
     return;
   }
   box.innerHTML = ui.myAppeals.map((a) => {
@@ -357,7 +360,7 @@ function renderMyAppeals() {
     return `
       <article class="my-appeal" data-my-appeal="${escapeHtml(a.code)}">
         <div class="my-appeal-top">
-          <strong>${escapeHtml(truncate(a.subject || 'Müraciət', 60))}</strong>
+          <strong>${escapeHtml(truncate(a.subject || t('admin.detail.title'), 60))}</strong>
           <span class="badge ${st.cls}">${escapeHtml(st.label)}</span>
         </div>
         <small>${escapeHtml(a.code)} · ${escapeHtml(formatDate(a.created_at))}</small>
@@ -395,8 +398,8 @@ function bindDelegated(root) {
     const show = input.type === 'password';
     input.type = show ? 'text' : 'password';
     toggle.setAttribute('aria-pressed', String(show));
-    toggle.setAttribute('aria-label', show ? 'Şifrəni gizlət' : 'Şifrəni göstər');
-    toggle.title = show ? 'Şifrəni gizlət' : 'Şifrəni göstər';
+    toggle.setAttribute('aria-label', show ? t('account.hidePw') : t('account.showPw'));
+    toggle.title = show ? t('account.hidePw') : t('account.showPw');
     toggle.classList.toggle('is-active', show);
     const icon = toggle.querySelector('i');
     if (icon) {
@@ -458,14 +461,14 @@ async function handleFormSubmit(id, form) {
     const email = $('#login-email')?.value || '';
     const password = $('#login-password')?.value || '';
     showAlert('login-alert', '');
-    if (!isValidEmail(email)) return showAlert('login-alert', 'E-poçt ünvanı düzgün deyil.');
-    if (!password) return showAlert('login-alert', 'Şifrəni yazın.');
+    if (!isValidEmail(email)) return showAlert('login-alert', t('account.err.emailInvalid'));
+    if (!password) return showAlert('login-alert', t('account.err.pwReq'));
     const btn = $('#login-acc-submit');
     setLoading(btn, true);
     try {
       const res = await signIn({ email, password });
       if (!res.ok) return showAlert('login-alert', res.message);
-      showToast('Hesabınıza daxil oldunuz.', 'success');
+      showToast(t('account.toast.loggedIn'), 'success');
       ui.tab = 'login';
       renderAccount();
       // Səhifədəki digər hissələr (başlıq, müraciət forması) yenilənsin
@@ -482,8 +485,8 @@ async function handleFormSubmit(id, form) {
     const password = $('#signup-password')?.value || '';
     const password2 = $('#signup-password2')?.value || '';
     showAlert('signup-alert', '');
-    if (displayName.length < 2) return showAlert('signup-alert', 'Ad və soyadı yazın.');
-    if (!isValidEmail(email)) return showAlert('signup-alert', 'E-poçt ünvanı düzgün deyil.');
+    if (displayName.length < 2) return showAlert('signup-alert', t('account.err.nameShort'));
+    if (!isValidEmail(email)) return showAlert('signup-alert', t('account.err.emailInvalid'));
     const problem = passwordProblem(password, { confirm: password2, email });
     if (problem) return showAlert('signup-alert', problem);
     const btn = $('#signup-acc-submit');
@@ -493,9 +496,9 @@ async function handleFormSubmit(id, form) {
       if (!res.ok) return showAlert('signup-alert', res.message);
       if (res.needsConfirmation) {
         showAlert('signup-alert', res.message, 'success');
-        showToast('Qeydiyyat alındı — e-poçtunuzu təsdiqləyin.', 'success', 5000);
+        showToast(t('account.toast.signupConfirm'), 'success', 5000);
       } else {
-        showToast('Qeydiyyat tamamlandı. Hesabınıza daxil oldunuz.', 'success');
+        showToast(t('account.toast.signupDone'), 'success');
         renderAccount();
         window.dispatchEvent(new CustomEvent('bdu:auth-changed'));
       }
@@ -508,7 +511,7 @@ async function handleFormSubmit(id, form) {
   if (id === 'forgot-form-acc') {
     const email = ($('#forgot-email')?.value || '').trim();
     showAlert('forgot-alert', '');
-    if (!isValidEmail(email)) return showAlert('forgot-alert', 'E-poçt ünvanı düzgün deyil.');
+    if (!isValidEmail(email)) return showAlert('forgot-alert', t('account.err.emailInvalid'));
     const btn = $('#forgot-acc-submit');
     setLoading(btn, true);
     try {
@@ -532,7 +535,7 @@ async function handleFormSubmit(id, form) {
     try {
       const res = await updatePassword(password);
       if (!res.ok) return showAlert('recovery-alert', res.message);
-      showToast('Şifrəniz yeniləndi.', 'success');
+      showToast(t('account.toast.pwUpdated'), 'success');
       clearRecovery();
       renderAccount();
     } finally {
@@ -558,8 +561,8 @@ async function handleFormSubmit(id, form) {
         showAlert('profile-alert', res.message);
         return;
       }
-      showAlert('profile-alert', 'Profil məlumatları yadda saxlanıldı.', 'success');
-      showToast('Profil yeniləndi.', 'success');
+      showAlert('profile-alert', t('account.profile.saved'), 'success');
+      showToast(t('account.toast.profileUpdated'), 'success');
       window.dispatchEvent(new CustomEvent('bdu:auth-changed'));
     } finally {
       setLoading(btn, false);
@@ -580,8 +583,8 @@ async function handleFormSubmit(id, form) {
       if (!res.ok) return showAlert('chg-alert', res.message);
       $('#chg-password').value = '';
       $('#chg-password2').value = '';
-      showAlert('chg-alert', 'Şifrə yeniləndi.', 'success');
-      showToast('Şifrəniz yeniləndi.', 'success');
+      showAlert('chg-alert', t('account.toast.pwUpdated'), 'success');
+      showToast(t('account.toast.pwUpdated'), 'success');
     } finally {
       setLoading(btn, false);
     }
@@ -598,7 +601,7 @@ async function doLogout() {
   ui.loadedFor = null;
   ui.myAppeals = [];
   ui.tab = 'login';
-  showToast('Hesabdan çıxdınız.', 'success');
+  showToast(t('account.toast.loggedOut'), 'success');
   renderAccount();
   window.dispatchEvent(new CustomEvent('bdu:auth-changed'));
 }
@@ -615,11 +618,17 @@ export async function initAccount() {
   const root = $('#account-content');
   if (!root) return;
   bindDelegated(root);
-  root.innerHTML = '<p class="muted">Yüklənir…</p>';
+  root.innerHTML = `<p class="muted">${escapeHtml(t('common.loading'))}</p>`;
   await initAuth();
   subscribeAuth(() => {
     const section = $('#view-account');
     if (section && !section.hidden) renderAccount();
+  });
+  // Dil dəyişdikdə hesab ekranı yenidən çəkilir
+  onLangChange(() => {
+    const section = $('#view-account');
+    if (section && !section.hidden) renderAccount(true);
+    else ui.renderedKey = '';
   });
   renderAccount();
 }
@@ -658,13 +667,13 @@ export function updateAccountIndicator() {
   if (!label) return;
   if (auth.user) {
     const name = (auth.profile && auth.profile.full_name) || auth.user.email || 'Hesab';
-    label.textContent = String(name).split(' ')[0] || 'Hesab';
+    label.textContent = String(name).split(' ')[0] || t('nav.account');
     link.classList.add('is-authed');
     link.setAttribute('title', `Hesab: ${auth.user.email || ''}`);
   } else {
-    label.textContent = 'Hesab';
+    label.textContent = t('nav.account');
     link.classList.remove('is-authed');
-    link.setAttribute('title', 'Hesabınıza daxil olun');
+    link.setAttribute('title', t('nav.accountTitle'));
   }
 }
 

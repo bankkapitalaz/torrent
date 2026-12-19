@@ -594,6 +594,63 @@ export async function pingAi(baseUrl) {
   }
 }
 
+/** E-poçt ünvanına görə açıq (adlı) müraciətləri tapır — izləməni asanlaşdırır. */
+export async function searchAppealsByEmail(email) {
+  const target = String(email || '').trim().toLowerCase();
+  if (!target) return [];
+  const { appeals } = await getAllAppeals();
+  return appeals
+    .filter((a) => !a.anonymous && String(a.email || '').trim().toLowerCase() === target)
+    .sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at));
+}
+
+/**
+ * Müraciətçiyə cavabı e-poçtla göndərir (AI servisindəki POST /send-reply endpoint-i).
+ * @returns {Promise<{ok: boolean, error?: string, data?: object}>}
+ */
+export async function sendReplyEmail({ baseUrl, to, code, subject, text, fromLabel = '' }) {
+  const url = normalizeUrl(baseUrl);
+  if (!url) return { ok: false, error: 'NO_URL' };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CONFIG.ai.timeoutMs || 25000);
+  try {
+    const res = await fetch(`${url}/send-reply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to, code, subject, text, from_label: fromLabel }),
+      signal: controller.signal
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data?.ok === false) {
+      const msg = data?.detail || data?.error || data?.message || `HTTP ${res.status}`;
+      return { ok: false, error: String(msg), notConfigured: res.status === 503 || data?.not_configured === true };
+    }
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, error: err?.name === 'AbortError' ? 'TIMEOUT' : String(err?.message || 'NETWORK') };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** E-poçt xidmətinin vəziyyəti (GET /email-status). */
+export async function getEmailStatus(baseUrl) {
+  const url = normalizeUrl(baseUrl);
+  if (!url) return { ok: false, configured: false, error: 'NO_URL' };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CONFIG.ai.healthTimeoutMs || 4000);
+  try {
+    const res = await fetch(`${url}/email-status`, { method: 'GET', signal: controller.signal, cache: 'no-store' });
+    if (!res.ok) return { ok: false, configured: false, error: `HTTP ${res.status}` };
+    const data = await res.json().catch(() => ({}));
+    return { ok: true, configured: Boolean(data?.configured), data };
+  } catch (err) {
+    return { ok: false, configured: false, error: err?.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const __storeInternals = {
   appealPath,
   appealsPrefix,

@@ -2,16 +2,24 @@
 
 Endpoint-lər:
     GET  /              — servis sağlamlıq yoxlaması
+    GET  /email-status  — e-poçt (SMTP) xidmətinin tənzimlənmə vəziyyəti
     POST /check-ticket  — sorğunu BDU bilik bazası ilə müqayisə edir, mənbəli
                           cavab qaytarır və oxşar sorğuları aşkar edir.
+    POST /send-reply    — admin paneldən müraciətçinin e-poçtuna cavab göndərir
+                          (SMTP mühit dəyişənləri tənzimlənməlidir).
 
 İşə salma (Render): uvicorn app:app --host 0.0.0.0 --port $PORT
 """
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
+import smtplib
+import ssl
+from email.message import EmailMessage
+from email.utils import formataddr
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -85,7 +93,103 @@ else:
 
 TICKETS: List[Dict] = []
 
-app = FastAPI(title="BDU AI Köməkçi API", version="2.0.0")
+
+# ---------------------------------------------------------------------------
+#  E-poçt (SMTP) konfiqurasiyası
+# ---------------------------------------------------------------------------
+def smtp_config() -> Dict[str, str]:
+    host = (os.environ.get("SMTP_HOST") or "").strip()
+    return {
+        "host": host,
+        "port": (os.environ.get("SMTP_PORT") or "587").strip(),
+        "user": (os.environ.get("SMTP_USER") or "").strip(),
+        "password": os.environ.get("SMTP_PASSWORD") or "",
+        "from": (os.environ.get("SMTP_FROM") or os.environ.get("SMTP_USER") or "").strip(),
+        "from_name": (os.environ.get("SMTP_FROM_NAME") or "BDU Müraciət Sistemi").strip(),
+        "starttls": (os.environ.get("SMTP_STARTTLS") or "1").strip().lower() not in ("0", "false", "no"),
+        "ssl": (os.environ.get("SMTP_SSL") or "0").strip().lower() in ("1", "true", "yes"),
+    }
+
+
+def email_configured() -> bool:
+    cfg = smtp_config()
+    if not cfg["host"] or not cfg["from"]:
+        return False
+    if cfg["user"] and not cfg["password"]:
+        return False
+    return True
+
+
+def _reply_email_body(code: str, subject: str, text: str, from_label: str) -> tuple:
+    """Cavab e-poçtunun (başlıq, düz mətn, HTML) gövdəsini qurur."""
+    safe_code = html.escape(code)
+    safe_subject = html.escape(subject or "")
+    safe_text = html.escape(text or "").replace("\n", "<br>")
+    safe_label = html.escape(from_label or "BDU Müraciət Sistemi")
+    subject_line = f"BDU Müraciət {code}: {subject}" if subject else f"BDU Müraciət {code}"
+
+    plain = (
+        f"Salam,\n\n"
+        f"«{code}» kodlu müraciətiniz üzrə cavab:\n\n"
+        f"{text}\n\n"
+        f"Müraciətin mövzusu: {subject or '—'}\n"
+        f"Statusu izləmək üçün saytda kodu və PIN-i daxil edin.\n\n"
+        f"{from_label or 'BDU Müraciət Sistemi'}\n"
+    )
+
+    body_html = f"""<!DOCTYPE html>
+<html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f4f7fa;font-family:Arial,Helvetica,sans-serif;color:#14202e;">
+  <div style="max-width:600px;margin:0 auto;padding:24px 16px;">
+    <div style="background:#1A4E73;color:#ffffff;padding:18px 22px;border-radius:14px 14px 0 0;">
+      <div style="font-size:15px;font-weight:700;">{safe_label}</div>
+      <div style="font-size:12px;opacity:.8;margin-top:2px;">Müraciət kodu: {safe_code}</div>
+    </div>
+    <div style="background:#ffffff;padding:22px;border-radius:0 0 14px 14px;border:1px solid #d8e1ea;border-top:0;">
+      <p style="margin:0 0 12px;font-size:14px;">Salam,</p>
+      <p style="margin:0 0 14px;font-size:14px;">«{safe_code}» kodlu müraciətiniz üzrə cavab:</p>
+      <div style="background:#f4f7fa;border-left:4px solid #1A4E73;padding:14px 16px;border-radius:8px;font-size:14px;line-height:1.55;">
+        {safe_text}
+      </div>
+      <p style="margin:16px 0 0;font-size:12px;color:#66768a;">Müraciətin mövzusu: {safe_subject or '—'}</p>
+      <p style="margin:6px 0 0;font-size:12px;color:#66768a;">Statusu izləmək üçün saytda kodu və PIN-i daxil edin.</p>
+    </div>
+    <p style="text-align:center;font-size:11px;color:#8ea3b8;margin-top:14px;">Bu məktub avtomatik göndərilib, cavab yazmağa ehtiyac yoxdur.</p>
+  </div>
+</body></html>"""
+    return subject_line, plain, body_html
+
+
+def send_email(to_addr: str, subject_line: str, plain: str, body_html: str) -> None:
+    cfg = smtp_config()
+    msg = EmailMessage()
+    msg["Subject"] = subject_line
+    msg["From"] = formataddr((cfg["from_name"], cfg["from"]))
+    msg["To"] = to_addr
+    msg.set_content(plain)
+    msg.add_alternative(body_html, subtype="html")
+
+    port = int(cfg["port"] or "587")
+    if cfg["ssl"]:
+        context = ssl.create_default_context()
+        with smtplib.SMTP_SSL(cfg["host"], port, timeout=20, context=context) as smtp:
+            if cfg["user"]:
+                smtp.login(cfg["user"], cfg["password"])
+            smtp.send_message(msg)
+        return
+
+    with smtplib.SMTP(cfg["host"], port, timeout=20) as smtp:
+        if cfg["starttls"]:
+            try:
+                smtp.starttls(context=ssl.create_default_context())
+            except smtplib.SMTPException:
+                pass
+        if cfg["user"]:
+            smtp.login(cfg["user"], cfg["password"])
+        smtp.send_message(msg)
+
+
+app = FastAPI(title="BDU AI Köməkçi API", version="2.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -242,3 +346,54 @@ def check_ticket(req: TicketRequest) -> Dict:
         ),
         "kb_answer": kb_response,
     }
+
+
+class ReplyEmailRequest(BaseModel):
+    to: str
+    code: str = ""
+    subject: str = ""
+    text: str = ""
+    from_label: str = ""
+
+
+_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
+
+
+@app.get("/email-status")
+def email_status() -> Dict:
+    """E-poçt (SMTP) xidmətinin tənzimlənmə vəziyyəti."""
+    return {
+        "ok": True,
+        "configured": email_configured(),
+        "service": "bdu-ai-backend",
+    }
+
+
+@app.post("/send-reply")
+def send_reply(req: ReplyEmailRequest) -> Dict:
+    """Admin paneldən müraciətçinin e-poçt ünvanına rəsmi cavab göndərir."""
+    to_addr = (req.to or "").strip()
+    text = (req.text or "").strip()
+    if not _EMAIL_RE.match(to_addr):
+        return {"ok": False, "error": "E-poçt ünvanı düzgün deyil."}
+    if not text:
+        return {"ok": False, "error": "Mətn boş ola bilməz."}
+    if len(text) > 8000:
+        text = text[:8000]
+    if not email_configured():
+        return {
+            "ok": False,
+            "not_configured": True,
+            "error": "SMTP tənzimlənməyib. Serverdə SMTP_HOST / SMTP_USER / SMTP_PASSWORD / SMTP_FROM qurulmalıdır.",
+        }
+    subject_line, plain, body_html = _reply_email_body(
+        (req.code or "").strip() or "Müraciət",
+        (req.subject or "").strip(),
+        text,
+        (req.from_label or "").strip(),
+    )
+    try:
+        send_email(to_addr, subject_line, plain, body_html)
+    except Exception as exc:  # noqa: BLE001 — istifadəçiyə aydın mesaj qaytarılır
+        return {"ok": False, "error": f"SMTP xətası: {exc}"}
+    return {"ok": True, "to": to_addr, "code": (req.code or "").strip()}

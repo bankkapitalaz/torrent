@@ -10,6 +10,15 @@ Statik sayt **Supabase** ilə tam inteqrasiya olunub (publishable açar, supabas
 
 Çatbot sorğuları `ai_backend/` servisinin `POST /check-ticket` endpoint-inə yönləndirilir.
 
+**Yenilik (v3.1.0):**
+- **4 dil** — Azərbaycanca · English · Русский · Türkçe (başlıqdakı seçicidən, `public/js/i18n/`)
+- **Gecə / gündüz rejimi** — başlıqdakı ay/günəş düyməsi (`public/js/theme.js`)
+- **Çatbot pəncərəsi** — sürüklənir, ölçüsü dəyişir, tam ekran açılır (`public/js/chat_position.js`)
+- **İzləmə e-poçtla** — kod/PIN əvəzinə e-poçt yazın, müraciətlər siyahıda çıxır
+- **Admin girişi** — istifadəçi adı `torrent`, şifrə `0618`
+- **Admin filtrləri** — prioritet və son tarix üzrə filtr/sıralama, son tarixin redaktəsi
+- **Cavabı e-poçtla göndərmə** — admin paneldən (SMTP tənzimlənibsə)
+
 ## Saytın əsas imkanları
 
 ### 1. Ana səhifə (`#/`)
@@ -20,16 +29,20 @@ Statik sayt **Supabase** ilə tam inteqrasiya olunub (publishable açar, supabas
 
 ### 2. Sorğu göndər (`#/apply`)
 - **3 addımlıq sadə forma**: Məsələ → Əlaqə → Yoxlama
-- **18 kateqoriya 5 qrupda** (`<optgroup>`): Təhsil və elm · Sənəd və karyera · Tələbə həyatı · Resurs və texnologiya · Rəy və müraciətlər
+- **23 kateqoriya 6 qrupda** (`<optgroup>`): Təhsil və elm · Sənəd və karyera · Tələbə həyatı · Resurs və texnologiya · **Maliyyə və dəstək** · Rəy və müraciətlər
+  - Yeni kateqoriyalar: **İmtahan və apellyasiya** · **Dərs cədvəli və davamiyyət** · **Akademik sənədlər və transkript** · **Təhsil haqqı və maliyyə** · **Təqaüd və sosial dəstək**
 - Kateqoriya seçiləndə **avtomatik ilkin yönləndirmə** göstərilir
-- «Əlavə məlumat (istəyə bağlı)» içində fakültə, təhsil səviyyəsi, prioritet
-- **Anonim müraciət** — ad, soyad, e-poçt, telefon tələb olunmur
+- «Əlavə məlumat (istəyə bağlı)» içində fakültə, təhsil səviyyəsi, prioritet və **cavabın son tarixi**
+- **Müraciət növü seçimi** (radio kartları): «Adlı müraciət» / «Anonim müraciət» — həssas kateqoriyalarda (`Şikayət`, `Psixoloji yardım`) anonim tövsiyə olunur və «Anonim seç» düyməsi göstərilir
+- Anonim seçimdə ad, soyad, e-poçt, telefon tələb olunmur
 - Fayl əlavələri (PDF, PNG, JPG, DOCX, TXT; maks. 5 MB, 3 fayl)
 - Qaralamanın avtomatik saxlanması (localStorage)
 - Göndərildikdən sonra **unikal müraciət kodu** (`BDU-İL-XXXXXX`) və **6 rəqəmli PIN** (PIN yalnız heş kimi saxlanılır)
 
 ### 3. İzləmə (`#/track`)
-- Kod + PIN ilə yoxlama
+- **İki üsul tabı**: «Kod və PIN ilə» · «E-poçt ilə»
+- **E-poçtla axtarış** — adlı müraciətlərdə göstərilən e-poçtu yazın; həmin e-poçtla göndərilmiş müraciətlər siyahıda çıxır, klikləyib gedişatı görürsünüz (PIN tələb olunmur)
+- Son tarix göstərilir (vaxtı keçmiş / bu gün / qalan gün sayı)
 - **Bu cihazda saxlanan müraciətlər** siyahısı (kod/PIN localStorage-da; bir kliklə izləmə, silmə)
 - Cari status, yönləndirilən bölmə, gedişat göstəricisi
 - **«Prosesin təfərrüatı»** — 4 mərhələnin izahı, tamamlanma vəziyyəti və vaxtı
@@ -38,6 +51,8 @@ Statik sayt **Supabase** ilə tam inteqrasiya olunub (publishable açar, supabas
 - Əlavə məlumat göndərmə imkanı
 
 ### 4. AI köməkçi (bütün səhifələrdə, sağ aşağıda)
+- **Pəncərə**: başlıqdan tutub istənilən yerə sürükləmək, sağ aşağı küncdən ölçünü dəyişmək (böyütmək/kiçiltmək), **tam ekran** düyməsi — seçimlər `localStorage`-da yadda qalır
+- **Sürətli suallar** zolağı: yana sürüşür (təkər/sürükləmə), **basılan sual siyahıdan itir**
 - Sorğular `ai_backend/` servisinin **`POST /check-ticket`** endpoint-inə göndərilir
 - Cavabda mənbəli `kb_answer` (title, url, qeyd), oxşarlıq yoxlaması (`is_duplicate`, `similarity_score`) və təhlükəsizlik filtri var
 - Servis ünvanı **Admin → Ayarlar** bölməsindən təyin edilir (Supabase `settings/app.json` faylında saxlanılır → bütün cihazlarda eynidir)
@@ -54,12 +69,13 @@ Statik sayt **Supabase** ilə tam inteqrasiya olunub (publishable açar, supabas
 - Şifrə sahələrində **göz düyməsi** sahənin içində sağda yerləşir, mətni örtmür (mobil + desktop)
 
 ### 6. İdarəetmə paneli (`/admin.html`)
-- **Giriş tələb olunmur** — panel açılan kimi bütün məlumatlar (müraciətlər, statistika, ayarlar) yüklənir
+- **Giriş qorunur**: istifadəçi adı **`torrent`**, şifrə **`0618`** (SHA-256 heşləri `admin.js`-də; sessiya `sessionStorage`-da; 5 səhv cəhddən sonra 60 san. kilid)
 - Storage RLS siyasətləri tətbiq olunmayıbsa, panel yuxarıda **quraşdırma banneri** göstərir (SQL Editor keçidi ilə)
 - **Sol sütun menyusu** (bütün ekranlarda solda; kiçik ekranda ikon rejimi): İdarə lövhəsi · Müraciətlər · Ayarlar
 - **İdarə lövhəsi**: KPI-lar, son 14 gün qrafiki, status/kateqoriya/prioritet bölgüsü, son müraciətlər
-- **Müraciətlər**: cədvəl, axtarış, filtrlər, sıralama, səhifələmə, CSV ixrac
-- **Detal modalı**: tam məlumat, tarixçə, əlavələr, status/yönləndirmə dəyişmə, rəsmi cavab / daxili qeyd, silmə
+- **Müraciətlər**: cədvəl, axtarış, filtrlər (**prioritet**, **son tarix**: vaxtı keçmiş / bu gün / 7 gün / tarixi olanlar / olmayanlar), **sıralama** (son tarix ən yaxın / ən uzaq daxil), səhifələmə, CSV ixrac, cədvəldə son tarix sütunu
+- **Detal modalı**: tam məlumat, tarixçə, əlavələr, status/yönləndirmə dəyişmə, **son tarixin redaktəsi**, rəsmi cavab / daxili qeyd, silmə
+- **Cavabı e-poçtla göndərmə**: «Rəsmi cavab» yazarkən «Cavabı müraciətçinin e-poçtuna da göndər» qutusu (yalnız e-poçtu olan adlı müraciətlərdə). Göndərmə AI servisinin `POST /send-reply` endpoint-i ilə SMTP üzərindən aparılır
 - **Ayarlar**: AI servisinin ünvanı (yadda saxla + bağlantını yoxla), storage məlumatı, JSON/CSV ixrac
 
 ## Texnologiyalar
@@ -67,7 +83,9 @@ Statik sayt **Supabase** ilə tam inteqrasiya olunub (publishable açar, supabas
 - Font Awesome 6 (CDN), Inter font (CDN), **supabase-js 2.x** (lokal `public/vendor/supabase.js`)
 - Supabase Auth + PostgREST (`profiles`, `user_appeals`) + Storage (`bdu-muraciet` bucket) — **publishable açar** ilə
 - AI servisi: FastAPI + scikit-learn (TF-IDF cosine similarity), `ai_backend/BDU_bilik_bazasi.jsonl` (488 aktiv qeyd)
-- Test: `node:test` (unit), Playwright (E2E)
+- i18n: `public/js/i18n/` (az, en, ru, tr lüğətləri + `index.js`)
+- Tema: `public/js/theme.js` + CSS `[data-theme="dark"]` dəyişənləri
+- Test: `node:test` (unit), Playwright (`tests/qa/smoke.mjs` — QA smoke, `tests/e2e/run.mjs`)
 
 ## Layihə strukturu
 ```
@@ -88,16 +106,20 @@ public/
     ├── knowledge.js    # Yerli BDU bilik bazası (ehtiyat cavab)
     ├── chatbot.js      # POST /check-ticket çağırışı + yerli fallback
     ├── ui.js           # Toast, modal, kopyalama
+    ├── theme.js        # Gecə / gündüz rejimi
+    ├── chat_position.js# Çatbot: sürükləmə, ölçü, tam ekran
+    ├── i18n/           # az.js, en.js, ru.js, tr.js, index.js (t, setLang, applyTranslations)
     ├── app.js          # İctimai tətbiq
-    └── admin.js        # İdarəetmə paneli
+    └── admin.js        # İdarəetmə paneli (giriş: torrent / 0618)
 ai_backend/
-├── app.py              # FastAPI: GET / (sağlamlıq), POST /check-ticket
+├── app.py              # FastAPI: GET /, GET /email-status, POST /check-ticket, POST /send-reply
 ├── requirements.txt    # fastapi, uvicorn, scikit-learn, pydantic
 └── BDU_bilik_bazasi.jsonl
 supabase/schema.sql     # PostgreSQL sxemi: profiles, user_appeals, RLS, Storage siyasətləri
 scripts/build-env.mjs   # Render build: env → public/js/env.js
 public/vendor/supabase.js # supabase-js 2.x UMD (lokal)
 tests/unit/             # node --test (17 test)
+tests/qa/smoke.mjs      # Playwright QA smoke (dil, tema, forma, izləmə, çatbot, admin)
 tests/e2e/run.mjs       # Playwright (mock AI servisi ilə)
 render.yaml             # Static site + AI Web Service (Blueprint)
 ```
@@ -122,13 +144,18 @@ render.yaml             # Static site + AI Web Service (Blueprint)
 | İstifadəçi ↔ müraciət | `public.user_appeals` (PostgreSQL) | user_id, appeal_code (unique) |
 
 Statuslar: `new`, `in_review`, `forwarded`, `resolved`, `rejected`.
-Tarixçə qeydləri: `created`, `status`, `reply` (istifadəçi görür), `note` (daxili), `user_message`.
+Tarixçə qeydləri: `created`, `status`, `reply` (istifadəçi görür), `note` (daxili), `user_message`, `deadline`.
+Müraciət sahələri: `due_date` (YYYY-MM-DD, istəyə bağlı son tarix), `anonymous`, `priority`, `direction` (kanonik bölmə adı), `faculty`, `study_level`.
+Müraciətçinin e-poçt izləməsi: `email` sahəsi üzrə açıq (anonim olmayan) müraciətlər axtarılır.
 
 ## Deploy (Render.com)
 1. Repo-nu Render-də **New → Blueprint** ilə birləşdirin — `render.yaml` iki servis yaradır:
    - `bdu-muraciet` — **Static Site**, publish: `public`
    - `bdu-ai-backend` — **Web Service**, rootDir: `ai_backend`, start: `uvicorn app:app --host 0.0.0.0 --port $PORT`
 2. AI servisi qalxdıqdan sonra ünvanını (məs. `https://bdu-ai-backend.onrender.com`) **Admin → Ayarlar → AI köməkçi servisi** bölməsində yazıb yadda saxlayın və **Bağlantını yoxla** ilə təsdiqləyin.
+   - **E-poçt (SMTP) üçün** Render → `bdu-ai-backend` → Environment bölməsində əlavə edin:
+     `SMTP_HOST`, `SMTP_PORT` (587/465), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, (istəyə bağlı) `SMTP_FROM_NAME`, `SMTP_SSL=1` (465 üçün), `SMTP_STARTTLS=1` (587 üçün).
+     Tənzimlənməyibsə `POST /send-reply` `{"ok": false, "not_configured": true}` qaytarır — maillə göndərmə düyməsi söndürülmüş görünür.
 3. Alternativ: `public/js/config.js` → `ai.baseUrl` dəyərini yazıb yenidən deploy edin.
 4. Sayt hash-router istifadə edir (`#/...`), rewrite qaydaları tələb olunmur.
 
@@ -141,6 +168,7 @@ sonra brauzerdə `localStorage.setItem('bdu_ai_url', 'http://localhost:8000')`.
 npm install
 npx playwright install chromium
 npm run test:unit   # 17 test
+npm run test:qa     # Playwright QA smoke (dil, tema, forma, izləmə, çatbot pəncərəsi, admin girişi)
 npm run test:e2e    # Playwright (mock AI servisi ilə)
 ```
 
@@ -149,7 +177,7 @@ npm run test:e2e    # Playwright (mock AI servisi ilə)
 - `profiles` və `user_appeals` cədvəllərində **RLS aktivdir**: istifadəçi yalnız `auth.uid()`-ə uyğun sətri görür/dəyişir.
 - Storage siyasətləri yalnız `bdu-muraciet` bucket-i ilə məhdudlaşır.
 - Sessiya `localStorage`-da saxlanılır, çıxışda Supabase `signOut()` ilə təhlükəsiz bağlanır.
-- İdarəetmə paneli (`/admin.html`) açıq giriş rejimindədir — məxfi məlumat yoxdursa uyğundur; giriş lazımdırsa Supabase Auth ilə qorunmalıdır.
+- İdarəetmə paneli (`/admin.html`) artıq **giriş ilə qorunur**: `torrent` / `0618` (yalnız SHA-256 heşləri saxlanılır, sessiya `sessionStorage`-dadır). Qeyd: bu, statik saytda müştəri tərəfli yoxlamadır — server tərəfli qorunma üçün Supabase Auth/sərhəd qatı əlavə oluna bilər.
 - Bütün istifadəçi mətni DOM-a `escapeHtml` ilə yazılır; CSV ixracında formula injection bloklanır.
 - AI servisində təhlükəsizlik filtri (`ignore previous`, `system prompt`, `drop table` və s.) var.
 - PIN kodu heşlənmiş formada saxlanılır; anonim müraciətdə şəxsi məlumat toplanmır.

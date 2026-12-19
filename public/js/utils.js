@@ -3,7 +3,9 @@
  * Bu modul DOM-dan asılı deyil (Node testlərində birbaşa import olunur).
  */
 import { STATUSES, STATUS_ORDER, CATEGORIES, FACULTY_OPTIONS, STUDY_LEVELS } from './constants.js';
+import { t, getMonthName } from './i18n/index.js';
 
+/** Azərbaycanca ay adları (uyğunluq üçün saxlanılıb) */
 export const AZ_MONTHS = [
   'yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun',
   'iyul', 'avqust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr'
@@ -54,7 +56,7 @@ export function formatDate(iso, { withTime = true } = {}) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
   const dd = String(d.getDate()).padStart(2, '0');
-  const month = AZ_MONTHS[d.getMonth()];
+  const month = getMonthName(d.getMonth());
   const year = d.getFullYear();
   if (!withTime) return `${dd} ${month} ${year}`;
   const hh = String(d.getHours()).padStart(2, '0');
@@ -66,10 +68,10 @@ export function timeAgo(iso, now = Date.now()) {
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return '—';
   const diff = Math.max(0, now - t);
-  if (diff < 60 * 1000) return 'indi';
-  if (diff < 60 * 60 * 1000) return `${Math.floor(diff / 60000)} dəq əvvəl`;
-  if (diff < DAY_MS) return `${Math.floor(diff / 3600000)} saat əvvəl`;
-  if (diff < 7 * DAY_MS) return `${Math.floor(diff / DAY_MS)} gün əvvəl`;
+  if (diff < 60 * 1000) return t('time.now');
+  if (diff < 60 * 60 * 1000) return t('time.minAgo', { n: Math.floor(diff / 60000) });
+  if (diff < DAY_MS) return t('time.hourAgo', { n: Math.floor(diff / 3600000) });
+  if (diff < 7 * DAY_MS) return t('time.dayAgo', { n: Math.floor(diff / DAY_MS) });
   return formatDate(iso, { withTime: false });
 }
 
@@ -231,34 +233,44 @@ export function validateAppeal(data, limits = {}) {
   const d = data || {};
 
   if (!d.category || !CATEGORIES.some((c) => c.id === d.category)) {
-    errors.category = 'Kateqoriya seçilməlidir.';
+    errors.category = t('apply.errors.category');
   }
 
   const subject = String(d.subject ?? '').trim();
-  if (subject.length < 5) errors.subject = 'Mövzu ən azı 5 simvoldan ibarət olmalıdır.';
-  else if (subject.length > maxSubject) errors.subject = `Mövzu ${maxSubject} simvoldan çox olmamalıdır.`;
+  if (subject.length < 5) errors.subject = t('apply.errors.subjectMin');
+  else if (subject.length > maxSubject) errors.subject = t('apply.errors.subjectMax', { max: maxSubject });
 
   const description = String(d.description ?? '').trim();
-  if (description.length < minDesc) errors.description = `Məsələ ən azı ${minDesc} simvolla izah edilməlidir.`;
-  else if (description.length > maxDesc) errors.description = `Məsələ ${maxDesc} simvoldan çox olmamalıdır.`;
+  if (description.length < minDesc) errors.description = t('apply.errors.descMin', { min: minDesc });
+  else if (description.length > maxDesc) errors.description = t('apply.errors.descMax', { max: maxDesc });
 
-  if (d.faculty && !FACULTY_OPTIONS.includes(d.faculty)) errors.faculty = 'Fakültə seçimi yanlışdır.';
-  if (d.study_level && !STUDY_LEVELS.some((s) => s.id === d.study_level)) errors.study_level = 'Təhsil səviyyəsi yanlışdır.';
-  if (d.priority && !['normal', 'high', 'critical'].includes(d.priority)) errors.priority = 'Prioritet yanlışdır.';
+  if (d.faculty && !FACULTY_OPTIONS.includes(d.faculty)) errors.faculty = t('apply.errors.faculty');
+  if (d.study_level && !STUDY_LEVELS.some((s) => s.id === d.study_level)) errors.study_level = t('apply.errors.level');
+  if (d.priority && !['normal', 'high', 'critical'].includes(d.priority)) errors.priority = t('apply.errors.priority');
+
+  if (d.due_date) {
+    const due = Date.parse(`${d.due_date}T23:59:59`);
+    if (Number.isNaN(due)) errors.due_date = t('apply.errors.dueDate');
+    else {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (due < today.getTime()) errors.due_date = t('apply.errors.dueDate');
+    }
+  }
 
   if (!d.anonymous) {
     const name = String(d.full_name ?? '').trim();
-    if (name.length < 3) errors.full_name = 'Ad və soyad (ən azı 3 simvol) yazılmalıdır.';
-    else if (name.length > 100) errors.full_name = 'Ad və soyad 100 simvoldan çox olmamalıdır.';
+    if (name.length < 3) errors.full_name = t('apply.errors.name');
+    else if (name.length > 100) errors.full_name = t('apply.errors.nameMax');
 
     const email = String(d.email ?? '').trim();
     const phone = String(d.phone ?? '').trim();
-    if (email && !isValidEmail(email)) errors.email = 'E-poçt ünvanı düzgün deyil.';
-    if (phone && !isValidPhone(phone)) errors.phone = 'Telefon nömrəsi düzgün deyil.';
-    if (!email && !phone) errors.contact = 'Əlaqə üçün e-poçt və ya telefon nömrəsindən biri göstərilməlidir.';
+    if (email && !isValidEmail(email)) errors.email = t('apply.errors.email');
+    if (phone && !isValidPhone(phone)) errors.phone = t('apply.errors.phone');
+    if (!email && !phone) errors.contact = t('apply.errors.contact');
   }
 
-  if (!d.consent) errors.consent = 'Məlumatların emalına razılıq tələb olunur.';
+  if (!d.consent) errors.consent = t('apply.errors.consent');
 
   return { valid: Object.keys(errors).length === 0, errors };
 }
@@ -277,8 +289,9 @@ export function validateStep(step, data, limits = {}) {
     if (full.category) errors.category = full.category;
     if (full.subject) errors.subject = full.subject;
     if (full.description) errors.description = full.description;
+    if (full.due_date) errors.due_date = full.due_date;
   } else if (step === 2) {
-    for (const key of ['full_name', 'email', 'phone', 'contact', 'consent', 'faculty', 'study_level', 'priority']) {
+    for (const key of ['full_name', 'email', 'phone', 'contact', 'consent', 'faculty', 'study_level', 'priority', 'due_date']) {
       if (full[key]) errors[key] = full[key];
     }
   } else if (step === 3) {
@@ -302,6 +315,30 @@ export function filterAppeals(appeals, filters = {}) {
     if (filters.faculty && filters.faculty !== 'all' && (a.faculty || '') !== filters.faculty) return false;
     if (filters.anonymous === 'yes' && !a.anonymous) return false;
     if (filters.anonymous === 'no' && a.anonymous) return false;
+
+    // Son tarix filtri: all | overdue | today | week | has | none
+    const dueFilter = filters.due || 'all';
+    if (dueFilter !== 'all') {
+      const dueTs = a.due_date ? Date.parse(`${a.due_date}T23:59:59`) : NaN;
+      const hasDue = !Number.isNaN(dueTs);
+      if (dueFilter === 'has' && !hasDue) return false;
+      if (dueFilter === 'none' && hasDue) return false;
+      if (dueFilter === 'overdue') {
+        const open = (a.status || 'new') !== 'resolved' && (a.status || 'new') !== 'rejected';
+        if (!hasDue || !open || dueTs >= Date.now()) return false;
+      }
+      if (dueFilter === 'today') {
+        if (!hasDue) return false;
+        const d = new Date(dueTs);
+        const now = new Date();
+        if (d.getFullYear() !== now.getFullYear() || d.getMonth() !== now.getMonth() || d.getDate() !== now.getDate()) return false;
+      }
+      if (dueFilter === 'week') {
+        if (!hasDue) return false;
+        const end = Date.now() + 7 * 24 * 60 * 60 * 1000;
+        if (dueTs < Date.now() || dueTs > end) return false;
+      }
+    }
 
     const created = Date.parse(a.created_at);
     if (fromTs !== null && !Number.isNaN(created) && created < fromTs) return false;
@@ -336,6 +373,22 @@ export function sortAppeals(appeals, sort = 'newest') {
       return list.sort((a, b) => {
         const diff = STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status);
         return diff !== 0 ? diff : byCreatedDesc(a, b);
+      });
+    case 'dueAsc':
+      // Son tarixə görə (ən yaxın əvvəl); tarixi olmayanlar sonda
+      return list.sort((a, b) => {
+        const ta = a.due_date ? Date.parse(a.due_date) : Infinity;
+        const tb = b.due_date ? Date.parse(b.due_date) : Infinity;
+        if (ta !== tb) return ta - tb;
+        return byCreatedDesc(a, b);
+      });
+    case 'dueDesc':
+      // Son tarixə görə (ən uzaq əvvəl); tarixi olmayanlar sonda
+      return list.sort((a, b) => {
+        const ta = a.due_date ? Date.parse(a.due_date) : -Infinity;
+        const tb = b.due_date ? Date.parse(b.due_date) : -Infinity;
+        if (ta !== tb) return tb - ta;
+        return byCreatedDesc(a, b);
       });
     case 'newest':
     default:
@@ -421,9 +474,9 @@ function csvCell(value, delimiter) {
 
 export function toCsv(appeals, delimiter = ';') {
   const headers = [
-    'Kod', 'Qeydiyyat tarixi', 'Status', 'Prioritet', 'Kateqoriya', 'Yönləndirmə',
-    'Mövzu', 'Anonim', 'Ad, soyad', 'E-poçt', 'Telefon', 'Fakültə', 'Təhsil səviyyəsi',
-    'Tələbə ID', 'Təsvir', 'Cavab sayı'
+    t('csv.code'), t('csv.created'), t('csv.status'), t('csv.priority'), t('csv.category'), t('csv.direction'),
+    t('csv.subject'), t('csv.anonymous'), t('csv.name'), t('csv.email'), t('csv.phone'), t('csv.faculty'), t('csv.level'),
+    t('csv.studentId'), t('csv.description'), t('csv.replies'), t('csv.due')
   ];
   const rows = (appeals || []).map((a) => {
     const category = CATEGORIES.find((c) => c.id === a.category)?.label || a.category || '';
@@ -431,9 +484,9 @@ export function toCsv(appeals, delimiter = ';') {
     const replies = (a.history || []).filter((h) => h.type === 'reply').length;
     return [
       a.code, a.created_at, status, a.priority || 'normal', category, a.direction || '',
-      a.subject, a.anonymous ? 'Bəli' : 'Xeyr', a.anonymous ? '' : (a.full_name || ''),
+      a.subject, a.anonymous ? t('common.yes') : t('common.no'), a.anonymous ? '' : (a.full_name || ''),
       a.anonymous ? '' : (a.email || ''), a.anonymous ? '' : (a.phone || ''),
-      a.faculty || '', a.study_level || '', a.student_id || '', a.description || '', replies
+      a.faculty || '', a.study_level || '', a.student_id || '', a.description || '', replies, a.due_date || ''
     ];
   });
   const lines = [headers, ...rows].map((row) => row.map((c) => csvCell(c, delimiter)).join(delimiter));

@@ -9,9 +9,22 @@
  */
 import { KNOWLEDGE_BASE, KNOWLEDGE_CATEGORIES } from './knowledge.js';
 import { searchKnowledge, normalizeText, normalizeUrl } from './utils.js';
+import { t } from './i18n/index.js';
 
 export const TICKET_ENDPOINT = '/check-ticket';
 
+/** Sürətli sualların dillər üzrə açarları (cari dilə görə tərcümə olunur) */
+const SUGGESTION_KEYS = [
+  'chat.suggest.0', 'chat.suggest.1', 'chat.suggest.2',
+  'chat.suggest.3', 'chat.suggest.4', 'chat.suggest.5'
+];
+
+/** Sürətli sualları cari dildə qaytarır */
+export function getSuggestedQuestions() {
+  return SUGGESTION_KEYS.map((key) => t(key));
+}
+
+/** Azərbaycanca sürətli suallar (uyğunluq üçün saxlanılıb) */
 export const SUGGESTED_QUESTIONS = [
   'BDU-da neçə fakültə var?',
   'Elmi Kitabxananın fondu nə qədərdir?',
