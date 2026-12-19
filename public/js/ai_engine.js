@@ -15,27 +15,26 @@ async function loadKB() {
   KB_CACHE = await res.json();
   return KB_CACHE;
 }
+const STOP_WORDS = new Set([
+  "var", "yox", "yoxdur", "hansi", "ne", "nece", "kim", "harda", "harada",
+  "ucun", "ile", "ve", "ya", "da", "de", "bu", "o", "bdu", "bduda", "bdu-da",
+  "universitet", "baki", "dovlet", "haqqinda", "melumat", "olar", "edir"
+]);
 
 function normalizeAz(text) {
   return (text || "")
     .toLowerCase()
-    .replace(/ə/g, "e")
-    .replace(/ü/g, "u")
-    .replace(/ö/g, "o")
-    .replace(/ğ/g, "g")
-    .replace(/ç/g, "c")
-    .replace(/ş/g, "s")
-    .replace(/ı/g, "i")
-    .replace(/İ/g, "i");
+    .replace(/ə/g, "e").replace(/ü/g, "u").replace(/ö/g, "o")
+    .replace(/ğ/g, "g").replace(/ç/g, "c").replace(/ş/g, "s")
+    .replace(/ı/g, "i").replace(/İ/g, "i");
 }
 
 function tokenize(text) {
   return normalizeAz(text)
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
-    .filter(w => w.length > 1);
+    .filter(w => w.length > 1 && !STOP_WORDS.has(w));
 }
-
 // İki mətn arasında sadə və sürətli Cosine Similarity (TF vektor oxşarlığı)
 function cosineSimilarity(textA, textB) {
   const tokensA = tokenize(textA);
@@ -108,16 +107,21 @@ window.BDU_AI_CHECK = async function (rawText, existingTickets = []) {
   const kbItems = await loadKB();
   const scored = kbItems
     .map(item => {
-      const combined = `${item.title || ""} ${item.question || ""} ${item.category || ""} ${item.keywords || ""} ${item.answer || ""}`;
-      return { item, score: cosineSimilarity(sanitized, combined) };
+      const titleQ = `${item.title || ""} ${item.question || ""} ${item.keywords || ""}`;
+      const body = `${item.category || ""} ${item.answer || ""}`;
+      // Başlıq və suala 3 dəfə artıq önəm verilir
+      const score = (cosineSimilarity(sanitized, titleQ) * 3) + cosineSimilarity(sanitized, body);
+      return { item, score };
     })
-    .filter(x => x.score >= 0.10)
+    .filter(x => x.score >= 0.20)
     .sort((a, b) => b.score - a.score)
     .slice(0, 6);
 
   const best = scored[0] || null;
   const contextText = scored.length
-    ? scored.map((s, i) => `[${i + 1}] ${s.item.title || ""}: ${s.item.answer}`).join("\n\n")
+    ? scored
+        .map((s, i) => `[${i + 1}] Mənbə: ${s.item.source_title || "BDU Bazası"}\nBaşlıq: ${s.item.title || ""}\nMəzmun: ${s.item.answer}`)
+        .join("\n\n")
     : "";
 
   // 4. Real AI (Cloudflare Worker -> Gemini API)
@@ -137,14 +141,15 @@ window.BDU_AI_CHECK = async function (rawText, existingTickets = []) {
   }
 
   // 5. Cavabın formalaşdırılması (əgər Worker cavab verməsə, yerli kb.json ehtiyat yolu)
+  const hasGoodMatch = Boolean(best && best.score >= 0.40);
   const kb_answer = aiText
     ? {
-        found: Boolean(best && best.score >= 0.25),
-        confidence: best ? Number(best.score.toFixed(2)) : 1.0,
+        found: hasGoodMatch,
+        confidence: best ? Number(best.score.toFixed(2)) : 0,
         answer: piiWarning + aiText,
-        source_title: best && best.score >= 0.25 ? (best.item.source_title || null) : "BDU AI Köməkçisi",
-        source_url: best && best.score >= 0.25 ? (best.item.source_url || null) : null,
-        category: best && best.score >= 0.25 ? (best.item.category || "Digər") : "Ümumi"
+        source_title: hasGoodMatch ? (best.item.source_title || null) : null,
+        source_url: hasGoodMatch ? (best.item.source_url || null) : null,
+        category: hasGoodMatch ? (best.item.category || "Digər") : "Ümumi"
       }
     : (best && best.score >= 0.25
         ? {
