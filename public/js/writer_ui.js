@@ -248,18 +248,18 @@ function renderOps() {
 }
 
 function renderExtra() {
-  const { extra, langField, instructionField } = state.els;
+  const { extra, langField, instrField } = state.els;
   if (!extra) return;
   const isTranslate = state.action === 'translate';
   const isCustom = state.action === 'custom';
   extra.hidden = !isTranslate && !isCustom;
-  langField.hidden = !isTranslate;
-  instructionField.hidden = !isCustom;
-  if (isTranslate) {
+  if (langField) langField.hidden = !isTranslate;
+  if (instrField) instrField.hidden = !isCustom;
+  if (isTranslate && state.els.lang) {
     state.els.lang.innerHTML = langOptionsHtml();
     state.els.lang.value = state.lang;
   }
-  if (isCustom) {
+  if (isCustom && state.els.instruction) {
     state.els.instruction.value = state.instruction;
   }
 }

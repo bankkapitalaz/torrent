@@ -80,6 +80,15 @@ Statik sayt **Supabase** ilə tam inteqrasiya olunub (publishable açar, supabas
 - **Cavabı e-poçtla göndərmə**: «Rəsmi cavab» yazarkən «Cavabı müraciətçinin e-poçtuna da göndər» qutusu (yalnız e-poçtu olan adlı müraciətlərdə). Göndərmə AI servisinin `POST /send-reply` endpoint-i ilə SMTP üzərindən aparılır
 - **Ayarlar**: AI servisinin ünvanı (yadda saxla + bağlantını yoxla), storage məlumatı, JSON/CSV ixrac
 
+## v3.3.1 — Sabitlik və AI düzəlişləri (2026-12-19)
+
+- **Saytın çökməsi (Not Found / boş səhifə) düzəldildi**: `public/js/app.js` faylında pozulmuş `renderAiTemplates()` bloku (artıq `tplBox` kodu) və `tplBtn` emalındakı təyin olunmamış `desc` dəyişəni təmizləndi — modul yüklənirdi, amma bütün tətbiq (`init()`) işə düşmürdü, nəticədə dil seçicisi, forma və naviqasiya işləmirdi.
+- **AI Yazı Köməkçisi modalı düzəldildi**: `public/js/writer_ui.js` → `renderExtra()` `instructionField` yerinə mövcud olan `instrField` istifadə edir (əvvəl `undefined.hidden` xətası verirdi və modal açılmırdı).
+- **AI ilə avtomatik prioritet**: yeni `detectPriority()` / `buildPriorityPrompt()` / `normalizePriority()` (`public/js/ai_writer.js`). Müraciət göndərilərkən Gemini (schema: `normal|high|critical`) prioriteti özü müəyyənləşdirir; tarixçəyə «Prioritet AI tərəfindən təyin edildi» qeydi yazılır. API açarı yoxdursa/çağırış alınmazsa istifadəçinin seçdiyi prioritet qalır (səssiz fallback).
+- **Render marşrutları**: `render.yaml` → `source: /**` → `destination: /index.html` (SPA fallback). Əvvəl yalnız `/apply`, `/track`, `/account` rewrite olunurdu, `/apply/` və digər yollar **404 Not Found** verirdi. Render mövcud faylı olan yolları rewrite etmir (`/js/*`, `/css/*`, `/kb.json`, `/admin.html` birbaşa verilir).
+- **Mütləq asset yolları**: `index.html` → `/js/ai_engine.js`, `ai_engine.js` → `fetch('/kb.json')` (nisbi yollar `/apply` kimi dərin URL-lərdə 404 verirdi).
+- **QA testi**: `tests/qa/smoke.mjs` izləmə e-poçt validasiya addımı əvvəl e-poçt tabına keçir (əvvəl gizli sahəni doldurmağa çalışırdı).
+
 ## AI Yazı Köməkçisi və Admin AI (v3.3.0)
 
 - **AI Yazı Köməkçisi** — formanın «Mövzu» və «Məsələnin izahı» sahələrinin yanındakı **«AI ilə redaktə»** düyməsi ilə açılır (admin-in rəsmi cavab sahəsində də var).

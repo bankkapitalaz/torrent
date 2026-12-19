@@ -12,15 +12,13 @@ services:
       - key: SUPABASE_PUBLISHABLE_KEY
         sync: false
     routes:
-      # Təmiz URL-lər (/apply, /track, /account) — hamısı index.html-ə yönləndirilir
+      # Təmiz URL-lər (/apply, /track, /account və s.) — SPA fallback.
+      # Render mövcud faylı olan yolları rewrite etmir: /js/*, /css/*, /img/*,
+      # /kb.json, /admin.html birbaşa öz faylından verilir. Qalan bütün yollar
+      # (o cümlədən /apply/, /track?code=... ) index.html-ə yönləndirilir —
+      # 404 "Not Found" səhifəsi görünmür.
       - type: rewrite
-        source: /apply
-        destination: /index.html
-      - type: rewrite
-        source: /track
-        destination: /index.html
-      - type: rewrite
-        source: /account
+        source: /**
         destination: /index.html
     headers:
       - path: /*

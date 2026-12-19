@@ -22,8 +22,9 @@ import {
   createAppeal, saveAppeal, uploadAttachment, verifyAppealAccess, appendToAppeal,
   listAttachments, getAttachmentUrl, getSettings, resolveAiBaseUrl, pingAi,
   listSavedAppeals, saveLocalAppeal, removeLocalAppeal, linkAppealToUser,
-  searchAppealsByEmail
+  searchAppealsByEmail, getGeminiConfig
 } from './store.js';
+import { detectPriority } from './ai_writer.js';
 import { getSuggestedQuestions, answerQuestion } from './chatbot.js';
 import { initAccount, openAccount, handleAuthRedirect, updateAccountIndicator } from './account.js';
 import { initAuth, getAuthState, subscribeAuth } from './auth.js';
@@ -444,15 +445,6 @@ function renderAiTemplates() {
   `;
 }
 
-  tplBox.innerHTML = `
-    <div class="ai-tpl-title">${escapeHtml(t('apply.aiTplLabel'))}</div>
-    <div class="ai-tpl-chips">
-      ${list.map((tpl) => `
-        <button type="button" class="chip ai-tpl-chip" data-ai-tpl="${escapeHtml(tpl)}">${escapeHtml(tpl)}</button>
-      `).join('')}
-    </div>
-  `;
-
 function scheduleAiSuggestions() {
   clearTimeout(aiSuggestState.timer);
   aiSuggestState.timer = setTimeout(() => {
@@ -499,12 +491,7 @@ function initApplyAiAssist() {
     if (tplBtn) {
       const tpl = tplBtn.dataset.aiTpl || '';
       const subj = $('#f-subject');
-      if (subj) {
-        subj.value = tpl;
-        subj.dispatchEvent(new Event('input'));
-      }
-      saveDraft();
-    
+      const desc = $('#f-description');
       if (subj) {
         subj.value = tpl;
         subj.dispatchEvent(new Event('input'));
@@ -912,13 +899,35 @@ async function submitAppeal() {
   setLoading(btn, true);
 
   try {
+    // Prioriteti AI (Gemini) müəyyənləşdirir; alınmasa istifadəçinin seçimi qalır.
+    let aiPriority = '';
+    let aiPriorityReason = '';
+    try {
+      const cfg = await getGeminiConfig();
+      if (cfg.apiKey) {
+        const detected = await detectPriority({
+          subject: data.subject,
+          description: data.description,
+          category: data.category,
+          categoryLabel: getCategory(data.category).label,
+          due_date: data.due_date
+        }, { apiKey: cfg.apiKey, model: cfg.model, timeoutMs: 15000 });
+        if (detected && ['normal', 'high', 'critical'].includes(detected.priority)) {
+          aiPriority = detected.priority;
+          aiPriorityReason = detected.reason || '';
+        }
+      }
+    } catch (err) {
+      console.warn('Prioritet AI ilə müəyyən edilmədi, seçilmiş prioritet istifadə olunur:', err);
+    }
+
     const payload = {
       category: data.category,
       subject: data.subject,
       description: data.description,
       faculty: data.faculty,
       study_level: data.study_level,
-      priority: data.priority,
+      priority: aiPriority || data.priority,
       due_date: data.due_date || '',
       anonymous: data.anonymous,
       direction: categoryUnitCanonical(data.category) || getCategory(data.category).unitCanonical,
@@ -931,6 +940,19 @@ async function submitAppeal() {
 
     const { appeal } = await createAppeal(payload);
 
+    let historyDirty = false;
+    if (aiPriority) {
+      appeal.history = Array.isArray(appeal.history) ? appeal.history : [];
+      appeal.history.push({
+        id: `h-${Date.now().toString(36)}`,
+        at: new Date().toISOString(),
+        type: 'note',
+        text: `Prioritet AI tərəfindən «${getPriorityLabel(aiPriority)}» olaraq təyin edildi.${aiPriorityReason ? ` Səbəb: ${aiPriorityReason}` : ''}`,
+        by: 'system'
+      });
+      historyDirty = true;
+    }
+
     const uploaded = [];
     for (const file of state.apply.files) {
       try {
@@ -940,8 +962,8 @@ async function submitAppeal() {
         console.warn('Fayl yüklənmədi:', err);
       }
     }
-    if (uploaded.length) {
-      appeal.attachments = uploaded;
+    if (uploaded.length || historyDirty) {
+      if (uploaded.length) appeal.attachments = uploaded;
       await saveAppeal(appeal);
     }
 

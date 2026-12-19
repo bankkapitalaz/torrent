@@ -127,8 +127,11 @@ try {
   await page.click('[data-track-tab="code"]');
   await sleep(200);
   check('İzləmə: kod tabı açılır', await page.locator('#track-code').isVisible());
+  await page.click('[data-track-tab="email"]');
+  await sleep(200);
   await page.fill('#track-email', 'bad-email');
   await page.click('#track-email-submit');
+  await sleep(200);
   const emailErr = (await page.locator('#track-email-error').textContent()) || '';
   check('İzləmə: yanlış e-poçt validasiyası', emailErr.trim().length > 0, emailErr);
 
