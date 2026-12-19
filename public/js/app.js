@@ -1,39 +1,32 @@
 /**
- * BDU Müraciət Sistemi — ictimai tətbiq (router, forma, izləmə, məlumat, chatbot)
+ * BDU Müraciət Sistemi — ictimai tətbiq
+ * Router: #/ (ana səhifə), #/apply (sorğu göndər), #/track (izləmə)
  */
 import { CONFIG } from './config.js';
 import {
-  CATEGORIES, STATUSES, FACULTY_OPTIONS, STUDY_LEVELS,
-  HISTORY_TYPE_LABELS
+  CATEGORIES, CATEGORY_GROUPS, STATUSES, FACULTY_OPTIONS, STUDY_LEVELS,
+  HISTORY_TYPE_LABELS, PROCESS_STAGES
 } from './constants.js';
 import {
   escapeHtml, formatDate, formatBytes, validateStep, validateAppeal,
-  getCategory, truncate, normalizeText
+  getCategory, truncate
 } from './utils.js';
 import {
   createAppeal, saveAppeal, uploadAttachment, verifyAppealAccess, appendToAppeal,
-  listAttachments, getAttachmentUrl
+  listAttachments, getAttachmentUrl, getSettings, resolveAiBaseUrl, pingAi,
+  listSavedAppeals, saveLocalAppeal, removeLocalAppeal
 } from './store.js';
-import {
-  KNOWLEDGE_BASE, KNOWLEDGE_CATEGORIES, SUGGESTED_QUESTIONS,
-  answerQuestion, retrieveSources
-} from './chatbot.js';
-import { $, $$, showToast, copyText, openModal, closeModal, setLoading, clearErrors, showFieldErrors } from './ui.js';
-
-/* ------------------------------------------------------------------ */
-/* Köməkçilər                                                          */
-/* ------------------------------------------------------------------ */
+import { SUGGESTED_QUESTIONS, answerQuestion } from './chatbot.js';
+import { $, $$, showToast, copyText, setLoading, clearErrors, showFieldErrors } from './ui.js';
 
 const state = {
   route: 'home',
   apply: { step: 1, files: [], submitting: false, lastResult: null },
   track: { code: '', pin: '', appeal: null, attachments: [], open: false, busy: false },
-  info: { query: '', category: 'all' },
-  chat: { open: false, busy: false, messages: [] },
-  lastFocus: null
+  chat: { open: false, busy: false, messages: [], aiUrl: '', aiOnline: null }
 };
 
-const STEP_TITLES = ['Məsələ', 'Təfərrüat', 'Əlaqə', 'Yoxlama'];
+const PRIORITY_LABELS = { normal: 'Adi', high: 'Vacib', critical: 'Təcili' };
 
 function vibrate(ms = 10) {
   if (navigator.vibrate) {
@@ -51,12 +44,11 @@ function parseHash() {
   const params = new URLSearchParams(raw.split('?')[1] || '');
   if (path.startsWith('/apply')) return { route: 'apply', params };
   if (path.startsWith('/track')) return { route: 'track', params };
-  if (path.startsWith('/info')) return { route: 'info', params };
   return { route: 'home', params };
 }
 
 function navigate(route, params) {
-  const hash = { home: '#/', apply: '#/apply', track: '#/track', info: '#/info' }[route] || '#/';
+  const hash = { home: '#/', apply: '#/apply', track: '#/track' }[route] || '#/';
   if (location.hash !== hash) {
     location.hash = params ? `${hash}?${params}` : hash;
   } else {
@@ -69,11 +61,10 @@ function renderRoute() {
   state.route = route;
 
   $$('.view').forEach((view) => {
-    const isActive = view.dataset.view === route;
-    view.hidden = !isActive;
+    view.hidden = view.dataset.view !== route;
   });
   $$('.main-nav a[data-nav]').forEach((link) => {
-    const active = link.dataset.nav === route || (route === 'apply' && link.dataset.nav === 'apply');
+    const active = link.dataset.nav === route;
     link.classList.toggle('active', active);
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -82,20 +73,16 @@ function renderRoute() {
   closeMobileNav();
   window.scrollTo({ top: 0, behavior: 'auto' });
 
-  if (route === 'home') renderHome();
-  if (route === 'info') renderInfo();
   if (route === 'track') {
     if (params && params.get('code')) {
       const codeInput = $('#track-code');
       if (codeInput) codeInput.value = params.get('code');
-      const pinInput = $('#track-pin');
-      if (pinInput) pinInput.focus();
     }
-    $('#track-code')?.focus();
+    renderSavedAppeals();
+    $('#track-code')?.focus({ preventScroll: true });
   }
   if (route === 'apply') {
-    const first = $('#f-category');
-    if (first && state.apply.step === 1) first.focus({ preventScroll: true });
+    if (state.apply.step === 1) $('#f-category')?.focus({ preventScroll: true });
   }
 }
 
@@ -130,147 +117,7 @@ function initNav() {
 }
 
 /* ------------------------------------------------------------------ */
-/* ANA SƏHİFƏ                                                          */
-/* ------------------------------------------------------------------ */
-
-const CATEGORY_ICONS = {
-  tedris: 'fa-graduation-cap',
-  elm: 'fa-flask',
-  beynelxalq: 'fa-globe',
-  'xarici-telebe': 'fa-passport',
-  sened: 'fa-file-lines',
-  hr: 'fa-users-gear',
-  keyfiyyet: 'fa-award',
-  karyera: 'fa-briefcase',
-  medeniyyet: 'fa-masks-theater',
-  idman: 'fa-medal',
-  psixoloji: 'fa-hand-holding-heart',
-  'telebe-heyati': 'fa-people-group',
-  kitabxana: 'fa-book-open-reader',
-  it: 'fa-laptop-code',
-  nesriyyat: 'fa-print',
-  teklif: 'fa-lightbulb',
-  sikayet: 'fa-triangle-exclamation',
-  diger: 'fa-ellipsis'
-};
-
-function renderHome() {
-  const grid = $('#home-categories');
-  if (!grid || grid.dataset.rendered === '1') return;
-  grid.innerHTML = CATEGORIES.map((c) => `
-    <a class="category-card" href="#/apply?cat=${encodeURIComponent(c.id)}" aria-label="${escapeHtml(c.label)} — müraciət et">
-      <span class="category-icon"><i class="fa-solid ${CATEGORY_ICONS[c.id] || 'fa-circle-dot'}" aria-hidden="true"></i></span>
-      <span class="category-body">
-        <strong>${escapeHtml(c.label)}</strong>
-        <small>${escapeHtml(c.hint)}</small>
-        <span class="category-route"><i class="fa-solid fa-arrow-turn-down" aria-hidden="true"></i> ${escapeHtml(c.unit)}</span>
-      </span>
-    </a>
-  `).join('');
-  grid.dataset.rendered = '1';
-}
-
-/* ------------------------------------------------------------------ */
-/* UNIVERSİTET MƏLUMATLARI                                             */
-/* ------------------------------------------------------------------ */
-
-function renderInfo() {
-  renderInfoChips();
-  renderInfoList();
-}
-
-function renderInfoChips() {
-  const wrap = $('#info-chips');
-  if (!wrap) return;
-  const entries = [['all', 'Hamısı'], ...Object.entries(KNOWLEDGE_CATEGORIES).map(([id, c]) => [id, c.label])];
-  wrap.innerHTML = entries.map(([id, label]) => `
-    <button type="button" class="chip ${state.info.category === id ? 'active' : ''}" data-info-cat="${id}" role="tab" aria-selected="${state.info.category === id}">
-      ${escapeHtml(label)}
-    </button>
-  `).join('');
-}
-
-function renderInfoList() {
-  const list = $('#info-list');
-  const empty = $('#info-empty');
-  if (!list) return;
-
-  const q = state.info.query.trim();
-  let items;
-  if (q) {
-    const scoped = state.info.category === 'all'
-      ? KNOWLEDGE_BASE
-      : KNOWLEDGE_BASE.filter((k) => k.category === state.info.category);
-    items = retrieveSources(q, { limit: 6 })
-      .filter((it) => scoped.includes(it));
-    if (!items.length) {
-      items = scoped.filter((k) => {
-        const hay = normalizeText([k.title, k.content, ...(k.tags || []), ...(k.keywords || [])].join(' '));
-        return q.split(/\s+/).every((t) => hay.includes(normalizeText(t)));
-      });
-    }
-  } else {
-    items = state.info.category === 'all'
-      ? KNOWLEDGE_BASE
-      : KNOWLEDGE_BASE.filter((k) => k.category === state.info.category);
-  }
-
-  if (!items.length) {
-    list.innerHTML = '';
-    if (empty) empty.hidden = false;
-    return;
-  }
-  if (empty) empty.hidden = true;
-
-  list.innerHTML = items.map((item) => {
-    const cat = KNOWLEDGE_CATEGORIES[item.category] || { label: item.category, icon: 'fa-circle-info' };
-    const sourceLink = item.url
-      ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.source)} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>`
-      : `<span>${escapeHtml(item.source || 'BDU Müraciət Sistemi')}</span>`;
-    return `
-      <article class="info-card">
-        <header class="info-card-head">
-          <span class="info-icon"><i class="fa-solid ${cat.icon}" aria-hidden="true"></i></span>
-          <div>
-            <span class="info-cat">${escapeHtml(cat.label)}</span>
-            <h2>${escapeHtml(item.title)}</h2>
-          </div>
-        </header>
-        <p class="info-content">${escapeHtml(item.content)}</p>
-        <footer class="info-source">
-          <i class="fa-solid fa-bookmark" aria-hidden="true"></i> Mənbə: ${sourceLink}
-        </footer>
-      </article>
-    `;
-  }).join('');
-}
-
-function initInfo() {
-  const search = $('#info-search');
-  if (search) {
-    let timer = null;
-    search.addEventListener('input', () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        state.info.query = search.value;
-        renderInfoList();
-      }, 180);
-    });
-  }
-  const chips = $('#info-chips');
-  if (chips) {
-    chips.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-info-cat]');
-      if (!btn) return;
-      state.info.category = btn.dataset.infoCat;
-      renderInfoChips();
-      renderInfoList();
-    });
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/* MÜRACİƏT FORMU                                                      */
+/* SORĞU FORMASI (3 addım)                                             */
 /* ------------------------------------------------------------------ */
 
 const DRAFT_KEY = CONFIG.storageKeys.draft;
@@ -285,12 +132,22 @@ function fillSelect(select, options, placeholder) {
   select.innerHTML = opts.join('');
 }
 
+/** Kateqoriya seçimini qruplar üzrə doldurur (<optgroup>) */
+function fillCategorySelect() {
+  const select = $('#f-category');
+  if (!select) return;
+  const groups = CATEGORY_GROUPS.map((group) => {
+    const items = CATEGORIES.filter((c) => c.group === group.id);
+    if (!items.length) return '';
+    return `<optgroup label="${escapeHtml(group.label)}">${
+      items.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}</option>`).join('')
+    }</optgroup>`;
+  }).join('');
+  select.innerHTML = `<option value="">Kateqoriya seçin…</option>${groups}`;
+}
+
 function initApplyForm() {
-  fillSelect(
-    $('#f-category'),
-    CATEGORIES.map((c) => ({ value: c.id, label: c.label })),
-    'Kateqoriya seçin…'
-  );
+  fillCategorySelect();
   fillSelect(
     $('#f-faculty'),
     FACULTY_OPTIONS.map((f) => ({ value: f, label: f })),
@@ -305,21 +162,20 @@ function initApplyForm() {
   const form = $('#apply-form');
   if (!form) return;
 
-  // Kateqoriya → yönləndirmə önizləməsi
-  $('#f-category').addEventListener('change', () => {
-    const cat = CATEGORIES.find((c) => c.id === $('#f-category').value);
+  const categorySelect = $('#f-category');
+  categorySelect.addEventListener('change', () => {
+    const cat = CATEGORIES.find((c) => c.id === categorySelect.value);
     const preview = $('#route-preview');
-    if (cat) {
+    if (cat && preview) {
       preview.hidden = false;
       preview.innerHTML = `<i class="fa-solid fa-diagram-project" aria-hidden="true"></i> İlkin yönləndirmə: <strong>${escapeHtml(cat.unit)}</strong>`;
-    } else {
+    } else if (preview) {
       preview.hidden = true;
       preview.innerHTML = '';
     }
     saveDraft();
   });
 
-  // Sayğaclar
   const bindCounter = (inputId, counterId, max) => {
     const input = $(`#${inputId}`);
     const counter = $(`#${counterId}`);
@@ -331,7 +187,6 @@ function initApplyForm() {
   bindCounter('f-subject', 'subject-counter', CONFIG.limits.subjectMax);
   bindCounter('f-description', 'description-counter', CONFIG.limits.descriptionMax);
 
-  // Anonim keçidi
   const anon = $('#f-anonymous');
   const named = $('#named-fields');
   const syncAnon = () => {
@@ -349,7 +204,6 @@ function initApplyForm() {
   anon.addEventListener('change', () => { syncAnon(); saveDraft(); });
   syncAnon();
 
-  // Fayl əlavələri
   const fileInput = $('#f-attachments');
   fileInput.addEventListener('change', () => {
     const errEl = $('#f-attachments-error');
@@ -388,7 +242,6 @@ function initApplyForm() {
     renderAttachmentList();
   });
 
-  // Addım düymələri
   form.addEventListener('click', (e) => {
     const next = e.target.closest('[data-next]');
     const prev = e.target.closest('[data-prev]');
@@ -401,7 +254,6 @@ function initApplyForm() {
     submitAppeal();
   });
 
-  // Qaralama: sahələr dəyişdikcə saxla
   form.addEventListener('input', (e) => {
     if (e.target.id === 'f-attachments') return;
     saveDraft();
@@ -410,11 +262,13 @@ function initApplyForm() {
 
   restoreDraft();
   updateStepper();
+
   const catParam = new URLSearchParams((location.hash.split('?')[1] || '')).get('cat');
   if (catParam && CATEGORIES.some((c) => c.id === catParam)) {
     $('#f-category').value = catParam;
     $('#f-category').dispatchEvent(new Event('change'));
   }
+
   $('#success-track-btn')?.addEventListener('click', () => {
     const res = state.apply.lastResult;
     if (!res) return;
@@ -447,15 +301,13 @@ function renderAttachmentList() {
 function collectApplyData() {
   const v = (id) => (document.getElementById(id)?.value || '').trim();
   const anonymous = Boolean($('#f-anonymous')?.checked);
-  const priority = document.querySelector('input[name="priority"]:checked')?.value || 'normal';
   return {
     category: v('f-category'),
     subject: v('f-subject'),
     description: v('f-description'),
     faculty: v('f-faculty'),
     study_level: v('f-level'),
-    student_id: v('f-student-id'),
-    priority,
+    priority: v('f-priority') || 'normal',
     anonymous,
     full_name: anonymous ? '' : v('f-name'),
     email: anonymous ? '' : v('f-email'),
@@ -490,7 +342,6 @@ function goToStep(step) {
   const form = $('#apply-form');
   if (!form) return;
 
-  // İrəli gedərkən cari addımı yoxla
   if (step > current) {
     clearErrors(form);
     const data = collectApplyData();
@@ -501,13 +352,11 @@ function goToStep(step) {
     }
   }
 
-  state.apply.step = Math.min(4, Math.max(1, step));
-  if (state.apply.step === 4) renderReview();
+  state.apply.step = Math.min(3, Math.max(1, step));
+  if (state.apply.step === 3) renderReview();
   updateStepper();
-  const heading = $('#apply-form .form-step:not([hidden]) .step-title, #apply-form .form-step:not([hidden]) legend');
   const scrollTarget = $('#apply-stepper');
   if (scrollTarget) scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  if (heading && heading.classList.contains('step-title')) heading.setAttribute('tabindex', '-1');
   saveDraft();
 }
 
@@ -517,7 +366,6 @@ function renderReview() {
   const d = collectApplyData();
   const cat = getCategory(d.category);
   const level = STUDY_LEVELS.find((s) => s.id === d.study_level)?.label || '—';
-  const priorityLabel = { normal: 'Adi', high: 'Vacib', critical: 'Təcili' }[d.priority] || 'Adi';
   const rows = [
     ['Kateqoriya', cat.label],
     ['Mövzu', d.subject || '—'],
@@ -525,8 +373,7 @@ function renderReview() {
     ['Yönləndiriləcək bölmə', cat.unit],
     ['Fakültə / bölmə', d.faculty || '—'],
     ['Təhsil səviyyəsi', level],
-    ['Tələbə ID', d.student_id || '—'],
-    ['Prioritet', priorityLabel],
+    ['Prioritet', PRIORITY_LABELS[d.priority] || 'Adi'],
     ['Müraciət növü', d.anonymous ? 'Anonim' : 'Adlı'],
     ['Ad və soyad', d.anonymous ? '— (anonim)' : (d.full_name || '—')],
     ['E-poçt', d.anonymous ? '—' : (d.email || '—')],
@@ -546,7 +393,7 @@ function saveDraft() {
     const d = collectApplyData();
     localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...d, step: state.apply.step, saved_at: Date.now() }));
   } catch {
-    /* localStorage əlçatan deyilsə səssiz keç */
+    /* brauzer yaddaşı əlçatan deyilsə keç */
   }
 }
 
@@ -568,11 +415,7 @@ function restoreDraft() {
   set('f-description', draft.description);
   set('f-faculty', draft.faculty);
   set('f-level', draft.study_level);
-  set('f-student-id', draft.student_id);
-  if (draft.priority) {
-    const radio = document.querySelector(`input[name="priority"][value="${CSS.escape(draft.priority)}"]`);
-    if (radio) radio.checked = true;
-  }
+  set('f-priority', draft.priority);
   if (draft.anonymous) {
     const anon = $('#f-anonymous');
     anon.checked = true;
@@ -583,7 +426,6 @@ function restoreDraft() {
     set('f-phone', draft.phone);
   }
   if (draft.category) $('#f-category').dispatchEvent(new Event('change'));
-  // Sayğacları yenilə
   $('#f-subject')?.dispatchEvent(new Event('input'));
   $('#f-description')?.dispatchEvent(new Event('input'));
 }
@@ -605,10 +447,10 @@ async function submitAppeal() {
   const data = collectApplyData();
   const { valid, errors } = validateAppeal(data, CONFIG.limits);
   if (!valid) {
-    const firstStep = errors.category || errors.subject || errors.description ? 1
-      : errors.faculty || errors.study_level || errors.priority ? 2 : 3;
+    const firstStep = (errors.category || errors.subject || errors.description) ? 1 : 2;
     state.apply.step = firstStep;
     updateStepper();
+    renderReview();
     showFieldErrors(form, errors);
     showToast('Zəhmət olmasa sahələri yoxlayın.', 'error');
     return;
@@ -624,7 +466,6 @@ async function submitAppeal() {
       description: data.description,
       faculty: data.faculty,
       study_level: data.study_level,
-      student_id: data.student_id,
       priority: data.priority,
       anonymous: data.anonymous,
       direction: getCategory(data.category).unit,
@@ -637,7 +478,6 @@ async function submitAppeal() {
 
     const { appeal, pin } = await createAppeal(payload);
 
-    // Faylları yüklə
     const uploaded = [];
     for (const file of state.apply.files) {
       try {
@@ -651,6 +491,8 @@ async function submitAppeal() {
       appeal.attachments = uploaded;
       await saveAppeal(appeal);
     }
+
+    saveLocalAppeal({ code: appeal.code, pin, subject: appeal.subject, created_at: appeal.created_at });
 
     state.apply.lastResult = { code: appeal.code, pin };
     state.apply.files = [];
@@ -715,6 +557,27 @@ function initTrack() {
       runTrackLookup();
     });
   }
+
+  const list = $('#saved-list');
+  if (list) {
+    list.addEventListener('click', (e) => {
+      const removeBtn = e.target.closest('[data-remove-saved]');
+      if (removeBtn) {
+        e.preventDefault();
+        removeLocalAppeal(removeBtn.dataset.removeSaved);
+        renderSavedAppeals();
+        return;
+      }
+      const item = e.target.closest('[data-saved-code]');
+      if (!item) return;
+      const codeInput = $('#track-code');
+      const pinInput = $('#track-pin');
+      if (codeInput) codeInput.value = item.dataset.savedCode;
+      if (pinInput) pinInput.value = item.dataset.savedPin;
+      runTrackLookup();
+    });
+  }
+
   $('#track-message-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const textarea = $('#track-message');
@@ -735,19 +598,44 @@ function initTrack() {
       });
       textarea.value = '';
       renderTrackResult();
-      showToast('Mesajınız müraciətə əlavə olundu.', 'success');
+      showToast('Məlumatınız müraciətə əlavə olundu.', 'success');
     } catch (err) {
       showToast(err?.message || 'Mesaj göndərilmədi.', 'error');
     } finally {
       setLoading(btn, false);
     }
   });
+
   $('#track-exit-btn')?.addEventListener('click', () => {
     $('#track-result').hidden = true;
     state.track.appeal = null;
     state.track.open = false;
+    renderSavedAppeals();
     $('#track-code')?.focus();
   });
+}
+
+function renderSavedAppeals() {
+  const wrap = $('#saved-appeals');
+  const list = $('#saved-list');
+  if (!wrap || !list) return;
+  const saved = listSavedAppeals();
+  wrap.hidden = saved.length === 0;
+  list.innerHTML = saved.map((s) => `
+    <div class="saved-item">
+      <button type="button" class="saved-open" data-saved-code="${escapeHtml(s.code)}" data-saved-pin="${escapeHtml(s.pin)}">
+        <span class="saved-icon"><i class="fa-solid fa-file-lines" aria-hidden="true"></i></span>
+        <span class="saved-body">
+          <strong>${escapeHtml(s.code)}</strong>
+          <small>${escapeHtml(truncate(s.subject || 'Müraciət', 60))}${s.created_at ? ` · ${escapeHtml(formatDate(s.created_at, { withTime: false }))}` : ''}</small>
+        </span>
+        <i class="fa-solid fa-chevron-right saved-arrow" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="icon-btn saved-remove" data-remove-saved="${escapeHtml(s.code)}" aria-label="Bu cihazdan sil">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+  `).join('');
 }
 
 async function runTrackLookup() {
@@ -782,11 +670,18 @@ async function runTrackLookup() {
     state.track.pin = pin;
     state.track.appeal = res.appeal;
     state.track.open = true;
+    saveLocalAppeal({
+      code: res.appeal.code,
+      pin,
+      subject: res.appeal.subject,
+      created_at: res.appeal.created_at
+    });
     try {
       state.track.attachments = await listAttachments(res.appeal.code);
     } catch {
       state.track.attachments = [];
     }
+    renderSavedAppeals();
     renderTrackResult();
     $('#track-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
@@ -794,6 +689,16 @@ async function runTrackLookup() {
   } finally {
     setLoading(btn, false);
   }
+}
+
+/** Proses mərhələlərinin siyahısı üçün vəziyyət müəyyən edir */
+function stageState(index, status) {
+  if (status === 'rejected') return 'rejected';
+  const order = PROCESS_STAGES.map((s) => s.status);
+  const curIdx = Math.max(0, order.indexOf(status));
+  if (index < curIdx) return 'done';
+  if (index === curIdx) return 'current';
+  return 'pending';
 }
 
 function renderTrackResult() {
@@ -816,7 +721,8 @@ function renderTrackResult() {
     <div class="meta-item"><span class="muted small">Göndərilib</span><strong>${escapeHtml(formatDate(appeal.created_at))}</strong></div>
     <div class="meta-item"><span class="muted small">Kateqoriya</span><strong>${escapeHtml(category.label)}</strong></div>
     <div class="meta-item"><span class="muted small">Yönləndirilib</span><strong>${escapeHtml(appeal.direction || category.unit)}</strong></div>
-    <div class="meta-item"><span class="muted small">Prioritet</span><strong>${escapeHtml({ normal: 'Adi', high: 'Vacib', critical: 'Təcili' }[appeal.priority] || 'Adi')}</strong></div>
+    <div class="meta-item"><span class="muted small">Prioritet</span><strong>${escapeHtml(PRIORITY_LABELS[appeal.priority] || 'Adi')}</strong></div>
+    <div class="meta-item"><span class="muted small">Son yenilənmə</span><strong>${escapeHtml(formatDate(appeal.updated_at || appeal.created_at))}</strong></div>
   `;
 
   // Gedişat göstəricisi
@@ -824,13 +730,22 @@ function renderTrackResult() {
   const steps = ['new', 'in_review', 'forwarded', 'resolved'];
   const curIdx = appeal.status === 'rejected' ? -1 : Math.max(0, steps.indexOf(appeal.status));
   progress.innerHTML = appeal.status === 'rejected'
-    ? `<div class="progress-note progress-rejected"><i class="fa-solid fa-circle-xmark" aria-hidden="true"></i> Müraciət üzrə imtina qərarı verilib.</div>`
+    ? '<div class="progress-note progress-rejected"><i class="fa-solid fa-circle-xmark" aria-hidden="true"></i> Müraciət üzrə imtina qərarı verilib.</div>'
     : steps.map((s, i) => `
         <div class="progress-step ${i <= curIdx ? 'done' : ''} ${i === curIdx ? 'current' : ''}">
           <span class="progress-dot">${i <= curIdx ? '<i class="fa-solid fa-check" aria-hidden="true"></i>' : i + 1}</span>
           <span class="progress-label">${STATUSES[s].label}</span>
         </div>
       `).join('');
+
+  // Prosesin təfərrüatı
+  renderProcessDetails(appeal, status);
+
+  // Açarlar
+  const keyCode = $('#track-key-code');
+  const keyPin = $('#track-key-pin');
+  if (keyCode) keyCode.textContent = appeal.code;
+  if (keyPin) keyPin.textContent = state.track.pin || '—';
 
   // Təfərrüatlar
   const details = [
@@ -839,7 +754,6 @@ function renderTrackResult() {
     ['Məsələnin izahı', appeal.description],
     ['Fakültə / bölmə', appeal.faculty || '—'],
     ['Təhsil səviyyəsi', STUDY_LEVELS.find((s) => s.id === appeal.study_level)?.label || '—'],
-    ['Tələbə ID', appeal.student_id || '—'],
     ['Müraciət növü', appeal.anonymous ? 'Anonim' : 'Adlı'],
     ['Ad və soyad', appeal.anonymous ? '—' : (appeal.full_name || '—')],
     ['E-poçt', appeal.anonymous ? '—' : (appeal.email || '—')],
@@ -852,13 +766,12 @@ function renderTrackResult() {
     </div>
   `).join('');
 
-  // Əlavələr
   let attachHtml = '';
   if (appeal.attachments?.length || state.track.attachments?.length) {
     const atts = (state.track.attachments?.length ? state.track.attachments : appeal.attachments) || [];
     attachHtml = `<div class="detail-row"><dt>Əlavələr</dt><dd>${atts.map((a) => `
       <button type="button" class="file-chip" data-attachment="${escapeHtml(a.path)}">
-        <i class="fa-solid fa-paperclip" aria-hidden="true"></i> ${escapeHtml(a.name.replace(/^\d+-/, ''))}
+        <i class="fa-solid fa-paperclip" aria-hidden="true"></i> ${escapeHtml(String(a.name).replace(/^\d+-/, ''))}
       </button>
     `).join('')}</dd></div>`;
   }
@@ -869,6 +782,7 @@ function renderTrackResult() {
   const history = [...(appeal.history || [])].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   timeline.innerHTML = history.map((h) => {
     const typeLabel = HISTORY_TYPE_LABELS[h.type] || 'Qeyd';
+    if (h.type === 'note') return '';
     const cls = h.type === 'reply' ? 'tl-reply' : h.type === 'status' ? 'tl-status' : h.type === 'user_message' ? 'tl-user' : 'tl-default';
     const body = h.type === 'status' && h.status
       ? `${escapeHtml(typeLabel)}: <strong>${escapeHtml(STATUSES[h.status]?.label || h.status)}</strong>${h.text ? ` — ${escapeHtml(h.text)}` : ''}`
@@ -886,7 +800,62 @@ function renderTrackResult() {
   }).join('') || '<li class="tl-empty">Hələ qeyd yoxdur.</li>';
 }
 
-/* Fayl önizləmə (imzalı link ilə) */
+function renderProcessDetails(appeal, status) {
+  const list = $('#track-process');
+  const summary = $('#process-summary');
+  if (!list) return;
+
+  const history = appeal.history || [];
+  const lastStatusEvent = (statusKey) => [...history].reverse().find((h) => h.type === 'status' && h.status === statusKey);
+
+  if (summary) {
+    summary.textContent = status.desc || '';
+  }
+
+  list.innerHTML = PROCESS_STAGES.map((stage, i) => {
+    const st = stageState(i, appeal.status);
+    const event = lastStatusEvent(stage.status);
+    const time = st === 'done' || st === 'current'
+      ? (event?.at || (stage.status === 'new' ? appeal.created_at : null))
+      : null;
+    const cls = st === 'current' ? 'is-current' : st === 'done' ? 'is-done' : st === 'rejected' ? 'is-rejected' : 'is-pending';
+    return `
+      <li class="process-item ${cls}">
+        <span class="process-marker">${st === 'done' ? '<i class="fa-solid fa-check" aria-hidden="true"></i>' : stage.step}</span>
+        <div class="process-body">
+          <div class="process-top">
+            <strong>${escapeHtml(stage.title)}</strong>
+            ${time ? `<time datetime="${escapeHtml(time)}">${escapeHtml(formatDate(time))}</time>` : ''}
+          </div>
+          <p>${escapeHtml(stage.detail)}</p>
+          ${st === 'current' && event?.text ? `<p class="process-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${escapeHtml(event.text)}</p>` : ''}
+          ${st === 'pending' ? '<p class="process-pending">Hələ bu mərhələyə çatmayıb</p>' : ''}
+        </div>
+      </li>
+    `;
+  }).join('');
+
+  if (appeal.status === 'rejected') {
+    const event = lastStatusEvent('rejected');
+    list.insertAdjacentHTML('beforeend', `
+      <li class="process-item is-rejected">
+        <span class="process-marker"><i class="fa-solid fa-xmark" aria-hidden="true"></i></span>
+        <div class="process-body">
+          <div class="process-top">
+            <strong>İmtina</strong>
+            ${event?.at ? `<time datetime="${escapeHtml(event.at)}">${escapeHtml(formatDate(event.at))}</time>` : ''}
+          </div>
+          <p>${escapeHtml(event?.text || 'Müraciət üzrə imtina qərarı verilib.')}</p>
+        </div>
+      </li>
+    `);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* FAYL ÖNİZLƏMƏSİ                                                     */
+/* ------------------------------------------------------------------ */
+
 let attachmentClickBound = false;
 function initAttachmentLinks() {
   if (attachmentClickBound) return;
@@ -906,35 +875,48 @@ function initAttachmentLinks() {
 }
 
 /* ------------------------------------------------------------------ */
-/* CHATBOT                                                             */
+/* ÇATBOT (AI servisi: POST /check-ticket)                             */
 /* ------------------------------------------------------------------ */
 
-function getGeminiKey() {
+async function loadAiConfig() {
   try {
-    return localStorage.getItem(CONFIG.storageKeys.geminiKey) || CONFIG.gemini.apiKey || '';
+    const settings = await getSettings();
+    state.chat.aiUrl = resolveAiBaseUrl(settings);
   } catch {
-    return CONFIG.gemini.apiKey || '';
+    state.chat.aiUrl = resolveAiBaseUrl(null);
   }
+  updateChatModeBadge(state.chat.aiOnline);
 }
 
-function getGeminiModel() {
-  try {
-    return localStorage.getItem(CONFIG.storageKeys.geminiModel) || CONFIG.gemini.model;
-  } catch {
-    return CONFIG.gemini.model;
-  }
-}
-
-function setChatModeBadge() {
+function updateChatModeBadge(online) {
   const badge = $('#chat-mode-badge');
   if (!badge) return;
-  if (getGeminiKey()) {
-    badge.textContent = 'Gemini · mənbəli';
-    badge.classList.add('is-ai');
-  } else {
+  if (!state.chat.aiUrl) {
     badge.textContent = 'Yerli baza';
     badge.classList.remove('is-ai');
+    return;
   }
+  if (online === true) {
+    badge.textContent = 'AI servisi · onlayn';
+    badge.classList.add('is-ai');
+  } else if (online === false) {
+    badge.textContent = 'Yerli baza (AI bağlıdır)';
+    badge.classList.remove('is-ai');
+  } else {
+    badge.textContent = 'AI servisi';
+    badge.classList.add('is-ai');
+  }
+}
+
+async function checkAiOnline() {
+  if (!state.chat.aiUrl) {
+    state.chat.aiOnline = false;
+    updateChatModeBadge(false);
+    return;
+  }
+  const res = await pingAi(state.chat.aiUrl);
+  state.chat.aiOnline = Boolean(res.ok);
+  updateChatModeBadge(state.chat.aiOnline);
 }
 
 function initChatbot() {
@@ -942,14 +924,10 @@ function initChatbot() {
   const panel = $('#chat-panel');
   const close = $('#chat-close');
   const form = $('#chat-form');
-  const suggestions = $('#chat-suggestions');
   if (!launcher || !panel) return;
-
-  setChatModeBadge();
 
   launcher.addEventListener('click', () => toggleChat(true));
   close?.addEventListener('click', () => toggleChat(false));
-  $('#chat-key-btn')?.addEventListener('click', openKeyModal);
 
   panel.addEventListener('click', (e) => {
     const sug = e.target.closest('[data-suggestion]');
@@ -958,8 +936,6 @@ function initChatbot() {
       input.value = sug.dataset.suggestion;
       $('#chat-form')?.requestSubmit();
     }
-    const src = e.target.closest('[data-chat-source]');
-    if (src) return; // linklərdir, normal işləyir
   });
 
   form?.addEventListener('submit', async (e) => {
@@ -973,11 +949,21 @@ function initChatbot() {
 
   $('#home-chat-btn')?.addEventListener('click', () => toggleChat(true));
   $('#home-chat-btn-2')?.addEventListener('click', () => toggleChat(true));
+  $('#how-chat-btn')?.addEventListener('click', () => {
+    toggleChat(true);
+    $('#chat-input')?.focus();
+  });
 
   renderChatSuggestions();
   if (!state.chat.messages.length) {
-    addChatMessage('bot', 'Salam! Mən BDU-nun məlumat köməkçisiyəm. Universitetin fakültələri, kitabxanası, struktur bölmələri və ya müraciət qaydası haqqında soruşun — cavabları rəsmi mənbələrlə göstərəcəyəm.', []);
+    addChatMessage(
+      'bot',
+      'Salam! Mən BDU-nun süni intellekt köməkçisiyəm. Fakültələr, kitabxana, struktur bölmələr və müraciət qaydası haqqında soruşun — cavabları mənbə ilə göstərəcəyəm.',
+      []
+    );
   }
+
+  loadAiConfig().then(checkAiOnline);
 }
 
 function toggleChat(open) {
@@ -1008,37 +994,40 @@ function renderChatSuggestions() {
 function addChatMessage(role, text, sources = [], meta = {}) {
   const box = $('#chat-messages');
   if (!box) return;
-  const id = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const el = document.createElement('article');
   el.className = `chat-msg chat-msg-${role}`;
-  el.id = id;
 
   const srcHtml = sources?.length
     ? `<div class="chat-sources">
-         <span class="chat-sources-title"><i class="fa-solid fa-bookmark" aria-hidden="true"></i> Mənbələr</span>
+         <span class="chat-sources-title"><i class="fa-solid fa-bookmark" aria-hidden="true"></i> Mənbə</span>
          <ul>${sources.map((s) => `<li>${s.url
-           ? `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.source)} — ${escapeHtml(s.title)}</a>`
-           : `${escapeHtml(s.source)} — ${escapeHtml(s.title)}`}</li>`).join('')}</ul>
+           ? `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.title || s.source || 'Mənbə')}</a>`
+           : escapeHtml(s.title || s.source || 'Mənbə')}</li>`).join('')}</ul>
        </div>`
     : '';
   const errHtml = meta.error
     ? `<p class="chat-error"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${escapeHtml(meta.error)}</p>`
     : '';
-  const badgeHtml = role === 'bot' && meta.usedAI
-    ? `<span class="chat-ai-badge"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Gemini ilə hazırlandı</span>`
+  const dupHtml = meta.duplicate?.isDuplicate
+    ? `<p class="chat-dup"><i class="fa-solid fa-clone" aria-hidden="true"></i> ${escapeHtml(meta.duplicate.message || 'Oxşar sorğu tapıldı.')}</p>`
+    : '';
+  const badgeHtml = role === 'bot'
+    ? (meta.usedAI
+        ? '<span class="chat-ai-badge"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> AI servisindən cavab</span>'
+        : '<span class="chat-ai-badge chat-ai-badge-local"><i class="fa-solid fa-database" aria-hidden="true"></i> Yerli bazadan cavab</span>')
     : '';
 
   el.innerHTML = `
     <div class="chat-bubble">${formatChatText(text)}${errHtml}</div>
+    ${dupHtml}
     ${badgeHtml}
     ${srcHtml}
   `;
   box.appendChild(el);
   scrollChatToBottom();
-  return id;
+  return el;
 }
 
-/** Mətnin çevrilməsini sadə formatlama ilə göstərir (XSS təhlükəsiz) */
 function formatChatText(text) {
   return escapeHtml(text)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
@@ -1071,17 +1060,23 @@ async function sendChatMessage(question) {
   const typing = showTyping();
 
   try {
-    const history = state.chat.messages.slice(-7, -1);
     const result = await answerQuestion({
       question,
-      history,
-      apiKey: getGeminiKey(),
-      model: getGeminiModel()
+      baseUrl: state.chat.aiUrl,
+      timeoutMs: CONFIG.ai.timeoutMs
     });
     typing?.remove();
+    if (result.usedAI) {
+      state.chat.aiOnline = true;
+      updateChatModeBadge(true);
+    } else if (result.error) {
+      state.chat.aiOnline = false;
+      updateChatModeBadge(false);
+    }
     addChatMessage('bot', result.text, result.sources, {
       usedAI: result.usedAI,
-      error: result.error?.message || null
+      duplicate: result.duplicate,
+      error: result.error ? 'AI servisi hazırda əlçatan deyil — cavab yerli bazadan verildi.' : null
     });
     state.chat.messages.push({ role: 'assistant', text: result.text });
   } catch (err) {
@@ -1096,79 +1091,8 @@ async function sendChatMessage(question) {
   }
 }
 
-/* Gemini açar modalı */
-function openKeyModal() {
-  const input = $('#gemini-key-input');
-  const select = $('#gemini-model-select');
-  if (input) input.value = getGeminiKey();
-  if (select) select.value = getGeminiModel();
-  const err = $('#gemini-key-error');
-  if (err) err.textContent = '';
-  openModal('key-modal');
-  setTimeout(() => input?.focus(), 50);
-}
-
-function initKeyModal() {
-  const modal = $('#key-modal');
-  if (!modal) return;
-
-  modal.addEventListener('click', (e) => {
-    if (e.target.closest('[data-close-modal]')) closeModal('key-modal');
-  });
-
-  $('#gemini-key-toggle')?.addEventListener('click', () => {
-    const input = $('#gemini-key-input');
-    if (!input) return;
-    const isPass = input.type === 'password';
-    input.type = isPass ? 'text' : 'password';
-    $('#gemini-key-toggle i')?.classList.toggle('fa-eye', !isPass);
-    $('#gemini-key-toggle i')?.classList.toggle('fa-eye-slash', isPass);
-  });
-
-  $('#gemini-key-save')?.addEventListener('click', () => {
-    const value = ($('#gemini-key-input')?.value || '').trim();
-    const model = $('#gemini-model-select')?.value || CONFIG.gemini.model;
-    const err = $('#gemini-key-error');
-    if (value && !/^AIza[0-9A-Za-z_-]{20,}$/.test(value)) {
-      if (err) err.textContent = 'Açar «AIza» ilə başlayan Google API açarı olmalıdır.';
-      return;
-    }
-    try {
-      if (value) localStorage.setItem(CONFIG.storageKeys.geminiKey, value);
-      else localStorage.removeItem(CONFIG.storageKeys.geminiKey);
-      localStorage.setItem(CONFIG.storageKeys.geminiModel, model);
-    } catch {
-      if (err) err.textContent = 'Brauzer yaddaşı əlçatan deyil.';
-      return;
-    }
-    setChatModeBadge();
-    closeModal('key-modal');
-    showToast(value ? 'Gemini açarı yadda saxlanıldı.' : 'Açar silindi.', 'success');
-  });
-
-  $('#gemini-key-clear')?.addEventListener('click', () => {
-    try {
-      localStorage.removeItem(CONFIG.storageKeys.geminiKey);
-    } catch { /* */ }
-    const input = $('#gemini-key-input');
-    if (input) input.value = '';
-    setChatModeBadge();
-    const err = $('#gemini-key-error');
-    if (err) err.textContent = '';
-    showToast('Gemini açarı silindi. Köməkçi yerli bazadan cavab verir.', 'info');
-  });
-
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      if (!modal.hidden) closeModal('key-modal');
-      if (state.chat.open) toggleChat(false);
-      closeMobileNav();
-    }
-  });
-}
-
 /* ------------------------------------------------------------------ */
-/* ÜMUMİ BAŞLANĞIC                                                     */
+/* KÖMƏKÇİLƏR                                                          */
 /* ------------------------------------------------------------------ */
 
 function initCopyButtons() {
@@ -1196,15 +1120,20 @@ function init() {
   initNav();
   initApplyForm();
   initTrack();
-  initInfo();
   initChatbot();
-  initKeyModal();
   initCopyButtons();
   initAttachmentLinks();
   initFooterYear();
 
   window.addEventListener('hashchange', renderRoute);
   renderRoute();
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (state.chat.open) toggleChat(false);
+      closeMobileNav();
+    }
+  });
 }
 
 if (document.readyState === 'loading') {

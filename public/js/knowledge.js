@@ -617,8 +617,7 @@ export const KNOWLEDGE_BASE = [
     tags: ['müraciət', 'form', 'necə göndərmək', 'müraciət etmək'],
     keywords: ['müraciət necə göndərilir', 'müraciət etmək', 'form doldurmaq', 'müraciət formu'],
     content:
-      '«Müraciət et» bölməsində 4 addımlıq formu doldurun: (1) kateqoriya, mövzu və məsələnin təsviri; (2) fakültə, təhsil səviyyəsi və prioritet; ' +
-      '(3) əlaqə məlumatları və ya «anonim» seçimi; (4) yoxlama və göndərmə. Formu göndərdikdən sonra sizə unikal müraciət kodu (BDU-İL-XXXXXX) və 6 rəqəmli PIN kod verilir. ' +
+      '«Sorğu göndər» bölməsində 3 addımlıq formu doldurun: (1) kateqoriya, mövzu və məsələnin təsviri; (2) əlaqə məlumatları və ya «anonim» seçimi; (3) yoxlama və göndərmə. Formu göndərdikdən sonra sizə unikal müraciət kodu (BDU-İL-XXXXXX) və 6 rəqəmli PIN kod verilir. ' +
       'Bu kodu və PIN-i saxlayın — onlarla müraciətin statusunu izləyə bilərsiniz.',
     source: 'BDU Müraciət Sistemi',
     url: ''
@@ -685,7 +684,7 @@ export const KNOWLEDGE_BASE = [
     tags: ['məxfilik', 'təhlükəsizlik', 'məlumat', 'anonim'],
     keywords: ['məlumatlar qorunur', 'məxfilik', 'kim görür', 'təhlükəsizlik'],
     content:
-      'Müraciətlər məxfiliklə saxlanılır və yalnız səlahiyyətli şəxslər (admin panel istifadəçiləri) tərəfindən baxıla bilər. ' +
+      'Müraciətlər məxfiliklə saxlanılır və yalnız səlahiyyətli şəxslər tərəfindən baxıla bilər. ' +
       'İzləmə üçün tələb olunan PIN kod yalnız müraciəti göndərən şəxsə göstərilir; sistemdə PIN-in birbaşa mətni deyil, kriptoqrafik heşi saxlanılır. ' +
       'Anonim seçildikdə şəxsi məlumatlar toplanmır. Müraciət kodunuzu və PIN-i üçüncü şəxslərlə paylaşmayın.',
     source: 'BDU Müraciət Sistemi',

@@ -1,17 +1,18 @@
 /**
  * BDU Müraciət Sistemi — məlumat qatı (Supabase Storage REST API)
  * ------------------------------------------------------------------
- * Backend yoxdur: bütün oxu/yazma əməliyyatları brauzerdən birbaşa
- * Supabase Storage REST endpoint-lərinə edilir.
+ * Backend yoxdur: oxu/yazma əməliyyatları brauzerdən birbaşa Supabase
+ * Storage REST endpoint-lərinə edilir.
  *
  * Bucket strukturu:
- *   appeals/<CODE>.json                     — müraciətin tam JSON-u
- *   attachments/<CODE>/<ts>-<filename>      — əlavə fayllar
+ *   appeals/<CODE>.json                  — müraciətin tam JSON-u
+ *   attachments/<CODE>/<ts>-<filename>   — əlavə fayllar
+ *   settings/app.json                    — sayt parametrləri (AI servis ünvanı)
  */
 import { CONFIG } from './config.js';
 import {
   generateAppealCode, generatePin, sha256Hex, normalizeAppealCode,
-  sanitizeFilename, uid, safeJsonParse
+  sanitizeFilename, uid, safeJsonParse, normalizeUrl
 } from './utils.js';
 
 const { url: BASE_URL, bucket: BUCKET, key: API_KEY } = CONFIG.supabase;
@@ -27,7 +28,7 @@ export class StoreError extends Error {
 }
 
 /* ------------------------------------------------------------------ */
-/* Aşağı səviyyəli HTTP köməkçisi                                      */
+/* HTTP köməkçisi                                                      */
 /* ------------------------------------------------------------------ */
 
 function authHeaders(extra = {}) {
@@ -98,14 +99,10 @@ async function uploadObject(path, body, contentType) {
   });
 }
 
-async function downloadObject(path) {
-  return request(`/storage/v1/object/${BUCKET}/${enc(path)}`, { method: 'GET' });
-}
-
 async function downloadObjectText(path) {
   const res = await request(`/storage/v1/object/${BUCKET}/${enc(path)}`, { method: 'GET', raw: true });
   if (res.status === 400 || res.status === 404) {
-    return null; // Supabase mövcud olmayan obyekt üçün 400 + NoSuchKey qaytarır
+    return null; // mövcud olmayan obyekt üçün Supabase 400 + NoSuchKey qaytarır
   }
   if (!res.ok) {
     throw new StoreError(`Fayl oxunmadı (HTTP ${res.status})`, { status: res.status });
@@ -139,9 +136,7 @@ async function createSignedUrl(path, expiresIn = 300) {
 const appealsPrefix = 'appeals/';
 const appealPath = (code) => `${appealsPrefix}${normalizeAppealCode(code)}.json`;
 
-/**
- * Bütün müraciətlərin siyahısını (metadata) qaytarır.
- */
+/** Bütün müraciət fayllarının siyahısı (metadata). */
 export async function listAppealFiles() {
   const all = [];
   const pageSize = 1000;
@@ -191,14 +186,11 @@ export async function saveAppeal(appeal) {
   const normalized = normalizeAppeal(appeal);
   normalized.updated_at = new Date().toISOString();
   if (!normalized.created_at) normalized.created_at = normalized.updated_at;
-  const json = JSON.stringify(normalized);
-  await uploadObject(appealPath(normalized.code), json, 'application/json');
+  await uploadObject(appealPath(normalized.code), JSON.stringify(normalized), 'application/json');
   return normalized;
 }
 
-/**
- * Bütün müraciətləri oxuyur (siyahı + JSON-lar, məhdud paralelliklə).
- */
+/** Bütün müraciətləri oxuyur (məhdud paralelliklə). */
 export async function getAllAppeals({ onProgress } = {}) {
   const files = await listAppealFiles();
   const results = [];
@@ -218,7 +210,7 @@ export async function getAllAppeals({ onProgress } = {}) {
         const parsed = text ? safeJsonParse(text, null) : null;
         if (parsed) results.push(normalizeAppeal(parsed));
         else failed.push(file.code);
-      } catch (err) {
+      } catch {
         failed.push(file.code);
       }
       done += 1;
@@ -231,10 +223,7 @@ export async function getAllAppeals({ onProgress } = {}) {
   return { appeals: results, failed, listed: files.length };
 }
 
-/**
- * Yeni müraciət yaradır: kod + PIN generasiya edir, PIN-in heşini saxlayır.
- * @returns {{appeal: object, pin: string}}
- */
+/** Yeni müraciət yaradır: kod + PIN generasiya edir, PIN-in heşini saxlayır. */
 export async function createAppeal(payload) {
   const now = new Date().toISOString();
   let code = '';
@@ -279,10 +268,7 @@ export async function createAppeal(payload) {
   return { appeal, pin };
 }
 
-/**
- * İzləmə: kod + PIN yoxlanışı.
- * @returns {{ok: boolean, appeal?: object, reason?: string}}
- */
+/** İzləmə: kod + PIN yoxlanışı. */
 export async function verifyAppealAccess(code, pin) {
   const normalized = normalizeAppealCode(code);
   const appeal = await getAppeal(normalized);
@@ -305,12 +291,11 @@ export async function appendToAppeal(code, entry) {
 export async function updateAppealStatus(code, status, { note = '', by = 'admin', direction = null } = {}) {
   const appeal = await getAppeal(code);
   if (!appeal) throw new StoreError('Müraciət tapılmadı.', { code: 'NOT_FOUND' });
-  const at = new Date().toISOString();
   appeal.status = status;
   if (direction) appeal.direction = direction;
   appeal.history.push({
     id: uid('h'),
-    at,
+    at: new Date().toISOString(),
     type: 'status',
     status,
     text: note || '',
@@ -357,7 +342,7 @@ export async function listAttachments(code) {
   const normalized = normalizeAppealCode(code);
   const files = await listPrefix(`attachments/${normalized}/`, { limit: 1000 });
   return files
-    .filter((f) => f && f.name && f.id) // qovluq qeydlərini (id-siz) atırıq
+    .filter((f) => f && f.name && f.id)
     .map((f) => ({
       name: f.name,
       path: `attachments/${normalized}/${f.name}`,
@@ -376,7 +361,118 @@ export async function getAttachmentUrl(path, expiresIn = 300) {
   return createSignedUrl(path, expiresIn);
 }
 
-/** Mübadilə: sağlamlıq yoxlaması */
+/* ------------------------------------------------------------------ */
+/* Sayt parametrləri (settings/app.json)                               */
+/* ------------------------------------------------------------------ */
+
+const DEFAULT_SETTINGS = { ai_backend_url: '' };
+
+function readCachedSettings() {
+  try {
+    const raw = localStorage.getItem(CONFIG.storageKeys.settingsCache);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedSettings(settings) {
+  try {
+    localStorage.setItem(CONFIG.storageKeys.settingsCache, JSON.stringify(settings));
+  } catch {
+    /* brauzer yaddaşı əlçatan deyilsə keç */
+  }
+}
+
+/** Parametrləri qaytarır: əvvəl keş, sonra Supabase, sonda standart. */
+export async function getSettings({ force = false } = {}) {
+  if (!force) {
+    const cached = readCachedSettings();
+    if (cached && cached.ai_backend_url !== undefined) return { ...DEFAULT_SETTINGS, ...cached };
+  }
+  try {
+    const text = await downloadObjectText(CONFIG.supabase.settingsPath);
+    const parsed = text ? safeJsonParse(text, null) : null;
+    if (parsed && typeof parsed === 'object') {
+      const settings = { ...DEFAULT_SETTINGS, ...parsed };
+      writeCachedSettings(settings);
+      return settings;
+    }
+  } catch {
+    /* parametrlər oxunmadısa standartlarla davam edilir */
+  }
+  const cached = readCachedSettings();
+  return { ...DEFAULT_SETTINGS, ...(cached || {}) };
+}
+
+/** Parametrləri Supabase-ə yazır. */
+export async function saveSettings(patch) {
+  const current = await getSettings({ force: true });
+  const next = { ...current, ...patch, updated_at: new Date().toISOString() };
+  await uploadObject(CONFIG.supabase.settingsPath, JSON.stringify(next), 'application/json');
+  writeCachedSettings(next);
+  return next;
+}
+
+/** AI servisinin işlək ünvanı (yerli üstünlük: localStorage → settings → config). */
+export function resolveAiBaseUrl(settings) {
+  let local = '';
+  try {
+    local = localStorage.getItem(CONFIG.storageKeys.aiUrl) || '';
+  } catch {
+    local = '';
+  }
+  const fromServer = settings?.ai_backend_url || '';
+  return normalizeUrl(local || fromServer || CONFIG.ai.baseUrl);
+}
+
+/* ------------------------------------------------------------------ */
+/* Bu cihazda yadda saxlanan müraciətlər (sürətli izləmə)              */
+/* ------------------------------------------------------------------ */
+
+export function listSavedAppeals() {
+  try {
+    const raw = localStorage.getItem(CONFIG.storageKeys.myAppeals);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.filter((x) => x && x.code && x.pin) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalAppeal({ code, pin, subject = '', created_at = '' }) {
+  if (!code || !pin) return;
+  const list = listSavedAppeals().filter((x) => normalizeAppealCode(x.code) !== normalizeAppealCode(code));
+  list.unshift({
+    code: normalizeAppealCode(code),
+    pin: String(pin),
+    subject,
+    created_at: created_at || new Date().toISOString()
+  });
+  try {
+    localStorage.setItem(CONFIG.storageKeys.myAppeals, JSON.stringify(list.slice(0, 20)));
+  } catch {
+    /* keç */
+  }
+}
+
+export function removeLocalAppeal(code) {
+  const target = normalizeAppealCode(code);
+  const list = listSavedAppeals().filter((x) => normalizeAppealCode(x.code) !== target);
+  try {
+    localStorage.setItem(CONFIG.storageKeys.myAppeals, JSON.stringify(list));
+  } catch {
+    /* keç */
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Sağlamlıq yoxlaması                                                 */
+/* ------------------------------------------------------------------ */
+
 export async function pingStorage() {
   try {
     const res = await fetch(`${BASE_URL}/storage/v1/bucket/${BUCKET}`, {
@@ -390,11 +486,28 @@ export async function pingStorage() {
   }
 }
 
+/** AI servisinin sağlamlıq yoxlaması: GET / */
+export async function pingAi(baseUrl) {
+  const url = normalizeUrl(baseUrl);
+  if (!url) return { ok: false, error: 'Ünvan göstərilməyib.' };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CONFIG.ai.healthTimeoutMs);
+  try {
+    const res = await fetch(`${url}/`, { method: 'GET', signal: controller.signal, cache: 'no-store' });
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const data = await res.json().catch(() => ({}));
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, error: err?.name === 'AbortError' ? 'Vaxt bitdi' : 'Qoşulmaq mümkün olmadı' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const __storeInternals = {
   appealPath,
   appealsPrefix,
   uploadObject,
-  downloadObject,
   deleteObjects,
   createSignedUrl,
   listPrefix

@@ -1,11 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  validateAppeal, generateAppealCode, normalizeAppealCode, sanitizeFilename,
-  toCsv, computeStats, searchKnowledge, getCategory, filterAppeals, sortAppeals
+  validateAppeal, validateStep, generateAppealCode, normalizeAppealCode, sanitizeFilename,
+  toCsv, computeStats, searchKnowledge, getCategory, filterAppeals, sortAppeals,
+  sha256Fallback, sha256Hex, normalizeUrl
 } from '../../public/js/utils.js';
 import { KNOWLEDGE_BASE } from '../../public/js/knowledge.js';
-import { CATEGORIES, STATUSES } from '../../public/js/constants.js';
+import {
+  CATEGORIES, CATEGORY_GROUPS, STATUSES, PROCESS_STAGES, getCategoriesByGroup
+} from '../../public/js/constants.js';
+import { normalizeTicketResponse } from '../../public/js/chatbot.js';
 
 const base = {
   category: 'tedris', subject: 'Dərs cədvəli barədə sual',
@@ -32,6 +36,17 @@ test('validateAppeal: razılıq yoxdursa xəta', () => {
   const r = validateAppeal({ ...base, consent: false });
   assert.equal(r.valid, false);
   assert.ok(r.errors.consent);
+});
+
+test('validateStep: 3 addımlı ayrım', () => {
+  const step1 = validateStep(1, { category: 'tedris', subject: 'Mövzu testi', description: 'On sözdən uzun olan izah buraya yazılır.' });
+  assert.equal(step1.valid, true);
+  const step2 = validateStep(2, { ...base, full_name: '' });
+  assert.equal(step2.valid, false);
+  assert.ok(step2.errors.full_name);
+  const step3 = validateStep(3, { ...base, consent: false });
+  assert.equal(step3.valid, false);
+  assert.ok(step3.errors.consent);
 });
 
 test('kod generasiyası formatı', () => {
@@ -79,4 +94,64 @@ test('kateqoriyalar və statuslar sabitləri', () => {
   const f = filterAppeals([{ code: 'X', status: 'new', subject: 'test' }], { status: 'new' });
   assert.equal(f.length, 1);
   assert.equal(sortAppeals([{ created_at: '2026-01-01T00:00:00Z' }, { created_at: '2026-02-01T00:00:00Z' }], 'newest')[0].created_at.slice(0, 7), '2026-02');
+});
+
+test('kateqoriyalar 5 qrupda tam əhatə olunur', () => {
+  assert.equal(CATEGORY_GROUPS.length, 5);
+  assert.equal(CATEGORIES.length, 18);
+  for (const c of CATEGORIES) {
+    assert.ok(CATEGORY_GROUPS.some((g) => g.id === c.group), `qrupu yoxdur: ${c.id}`);
+  }
+  const total = CATEGORY_GROUPS.reduce((sum, g) => sum + getCategoriesByGroup(g.id).length, 0);
+  assert.equal(total, CATEGORIES.length);
+});
+
+test('proses mərhələləri statuslarla uyğundur', () => {
+  assert.equal(PROCESS_STAGES.length, 4);
+  for (const stage of PROCESS_STAGES) assert.ok(STATUSES[stage.status]);
+});
+
+test('sha256: fallback crypto.subtle ilə eyni nəticə verir', async () => {
+  const text = 'torrent';
+  assert.equal(
+    sha256Fallback(text),
+    'cad4058f8c157d4d98682319b31129b4a48d3bd2d7a563149338370c0785c381'
+  );
+  assert.equal(await sha256Hex('0618'), '3d1d6f19aaabe37e908b01aabe9314e61efc9d3e3db37c2f45926f08c11d6cbe');
+  assert.equal(sha256Fallback(''), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+  assert.equal(sha256Fallback('a'.repeat(200)).length, 64);
+});
+
+test('normalizeUrl: sxem əlavə edir və sonluq / silir', () => {
+  assert.equal(normalizeUrl('bdu-ai.onrender.com/'), 'https://bdu-ai.onrender.com');
+  assert.equal(normalizeUrl('http://localhost:8000//'), 'http://localhost:8000');
+  assert.equal(normalizeUrl(''), '');
+});
+
+test('/check-ticket cavabı normallaşdırılır', () => {
+  const res = normalizeTicketResponse({
+    is_duplicate: true,
+    similarity_score: 0.61,
+    message: 'Bu sorğu #1 nömrəli sorğu ilə oxşardır.',
+    kb_answer: {
+      found: true,
+      answer: 'BDU-da 16 fakültə var.',
+      source_title: 'BDU-nun tarixi',
+      source_url: 'https://bsu.edu.az',
+      category: 'Fakültələr'
+    }
+  });
+  assert.equal(res.usedAI, true);
+  assert.ok(res.text.includes('16 fakültə'));
+  assert.equal(res.sources.length, 1);
+  assert.equal(res.sources[0].url, 'https://bsu.edu.az');
+  assert.equal(res.duplicate.isDuplicate, true);
+  assert.equal(res.duplicate.similarity, 0.61);
+});
+
+test('/check-ticket: tapılmayan cavab yerli mətnlə qaytarılır', () => {
+  const res = normalizeTicketResponse({ kb_answer: { found: false, answer: 'Bu barədə rəsmi bazada məlumat tapılmadı.' } });
+  assert.equal(res.usedAI, true);
+  assert.equal(res.sources.length, 0);
+  assert.ok(res.text.includes('məlumat tapılmadı'));
 });

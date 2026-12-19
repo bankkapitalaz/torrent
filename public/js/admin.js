@@ -1,20 +1,24 @@
 /**
- * BDU Müraciət Sistemi — Admin Panel
+ * BDU Müraciət Sistemi — İdarəetmə paneli
  * ------------------------------------------------------------------
- * Giriş: istifadəçi adı "torrent", şifrə "0618" (SHA-256 heşləri config.js-də).
- * Bütün məlumatlar Supabase Storage-dan brauzerdən birbaşa oxunur/yazılır.
+ * Giriş iki yolla mümkündür:
+ *   1) Yerli yoxlama: istifadəçi adı "torrent", şifrə "0618"
+ *      (SHA-256 heşləri config.js-də saxlanılır).
+ *   2) Supabase Auth: istifadəçi adı xanasına e-poçt yazılarsa
+ *      (məs. torrent@bsu.edu.az) və ya "torrent" üçün Supabase
+ *      hesabı varsa giriş Supabase Auth ilə yoxlanılır.
  */
 import { CONFIG } from './config.js';
 import {
   CATEGORIES, STATUSES, STATUS_ORDER, DIRECTIONS, HISTORY_TYPE_LABELS
 } from './constants.js';
 import {
-  escapeHtml, sha256Hex, formatDate, timeAgo, formatBytes, getCategory,
-  filterAppeals, sortAppeals, computeStats, dailyCounts, toCsv, truncate, normalizeText
+  escapeHtml, sha256Hex, formatDate, timeAgo, formatBytes, getCategory, normalizeUrl,
+  filterAppeals, sortAppeals, computeStats, dailyCounts, toCsv, truncate
 } from './utils.js';
 import {
   getAllAppeals, getAppeal, saveAppeal, updateAppealStatus, appendToAppeal,
-  deleteAppeal, listAttachments, getAttachmentUrl
+  deleteAppeal, listAttachments, getAttachmentUrl, getSettings, saveSettings, pingAi
 } from './store.js';
 import { $, $$, showToast, setLoading, openModal, closeModal } from './ui.js';
 
@@ -24,6 +28,7 @@ import { $, $$, showToast, setLoading, openModal, closeModal } from './ui.js';
 
 const state = {
   authed: false,
+  authMode: 'local',
   view: 'dashboard',
   appeals: [],
   loadedAt: null,
@@ -37,8 +42,53 @@ const state = {
   perPage: 25,
   detailCode: null,
   detail: null,
-  detailAttachments: []
+  detailAttachments: [],
+  aiUrl: ''
 };
+
+/* ------------------------------------------------------------------ */
+/* Supabase Auth (email + şifrə)                                       */
+/* ------------------------------------------------------------------ */
+
+const authBase = `${CONFIG.supabase.url}/auth/v1`;
+
+function authHeaders() {
+  return {
+    apikey: CONFIG.supabase.key,
+    'Content-Type': 'application/json'
+  };
+}
+
+/** Supabase Auth ilə e-poçt + şifrə girişi. Uğurlu olarsa istifadəçini qaytarır. */
+async function supabaseSignIn(email, password) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  let res;
+  try {
+    res = await fetch(`${authBase}/token?grant_type=password`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ email, password }),
+      signal: controller.signal
+    });
+  } catch (err) {
+    clearTimeout(timer);
+    throw Object.assign(new Error('Supabase Auth servisinə qoşulmaq mümkün olmadı.'), {
+      code: err?.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK'
+    });
+  }
+  clearTimeout(timer);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = data.error_description || data.msg || data.error || `HTTP ${res.status}`;
+    const code = String(data.error_code || data.error || '');
+    if (/invalid_credentials|invalid_grant|Invalid login/i.test(`${code} ${msg}`)) {
+      throw Object.assign(new Error('E-poçt və ya şifrə yanlışdır.'), { code: 'BAD_CREDENTIALS', status: res.status });
+    }
+    throw Object.assign(new Error(`Supabase Auth: ${msg}`), { code: code || 'AUTH_ERROR', status: res.status });
+  }
+  return data;
+}
 
 /* ------------------------------------------------------------------ */
 /* Giriş / sessiya                                                     */
@@ -56,8 +106,7 @@ function readSession() {
   }
 }
 
-function writeSession(username) {
-  const session = { username, issued: Date.now(), expires: Date.now() + CONFIG.admin.sessionTtlMs };
+function writeSession(session) {
   try {
     sessionStorage.setItem(CONFIG.storageKeys.adminSession, JSON.stringify(session));
   } catch { /* */ }
@@ -89,6 +138,21 @@ function setLock(lock) {
   } catch { /* */ }
 }
 
+function looksLikeEmail(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
+}
+
+async function localCheck(username, password) {
+  const uHash = await sha256Hex(String(username ?? '').trim().toLowerCase());
+  const pHash = await sha256Hex(String(password ?? ''));
+  return uHash === CONFIG.admin.usernameHash && pHash === CONFIG.admin.passwordHash;
+}
+
+/**
+ * Giriş yoxlaması:
+ *   - e-poçt daxil edilibsə → Supabase Auth
+ *   - yerli istifadəçi adı → əvvəl yerli heş, sonra {ad}@domain ilə Supabase Auth
+ */
 async function doLogin(username, password) {
   const lock = getLock();
   if (lock.until && Date.now() < lock.until) {
@@ -96,22 +160,70 @@ async function doLogin(username, password) {
     return { ok: false, message: `Çox sayda yanlış cəhd. ${left} saniyə sonra yenidən yoxlayın.` };
   }
 
-  const uHash = await sha256Hex(String(username ?? '').trim().toLowerCase());
-  const pHash = await sha256Hex(String(password ?? ''));
+  const user = String(username ?? '').trim();
+  const pass = String(password ?? '');
 
-  if (uHash === CONFIG.admin.usernameHash && pHash === CONFIG.admin.passwordHash) {
-    setLock({ attempts: 0, until: 0 });
-    writeSession(String(username).trim().toLowerCase());
-    return { ok: true };
+  if (looksLikeEmail(user)) {
+    try {
+      const data = await supabaseSignIn(user.toLowerCase(), pass);
+      const meta = data.user?.user_metadata || {};
+      return finishLogin({
+        username: user.toLowerCase(),
+        mode: 'supabase',
+        displayName: meta.display_name || user.toLowerCase(),
+        accessToken: data.access_token || ''
+      });
+    } catch (err) {
+      return recordFailure(err?.message || 'Giriş alınmadı.');
+    }
   }
 
+  // 1) Yerli yoxlama
+  if (await localCheck(user, pass)) {
+    return finishLogin({ username: user.toLowerCase(), mode: 'local', displayName: user.toLowerCase() });
+  }
+
+  // 2) Supabase Auth: {istifadəçi adı}@{domen} (məs. torrent@bsu.edu.az)
+  const email = `${user.toLowerCase()}@${CONFIG.admin.emailDomain}`;
+  try {
+    const data = await supabaseSignIn(email, pass);
+    return finishLogin({
+      username: email,
+      mode: 'supabase',
+      displayName: data.user?.user_metadata?.display_name || user.toLowerCase(),
+      accessToken: data.access_token || ''
+    });
+  } catch (err) {
+    if (err?.code === 'BAD_CREDENTIALS' || err?.code === 'TIMEOUT' || err?.code === 'NETWORK') {
+      return recordFailure('İstifadəçi adı və ya şifrə yanlışdır.');
+    }
+    return recordFailure(err?.message || 'Giriş alınmadı.');
+  }
+}
+
+function recordFailure(message) {
+  const lock = getLock();
   const attempts = (lock.attempts || 0) + 1;
   if (attempts >= CONFIG.admin.maxAttempts) {
     setLock({ attempts: 0, until: Date.now() + CONFIG.admin.lockoutMs });
     return { ok: false, message: 'Çox sayda yanlış cəhd. 30 saniyə sonra yenidən yoxlayın.' };
   }
   setLock({ attempts, until: 0 });
-  return { ok: false, message: 'İstifadəçi adı və ya şifrə yanlışdır.' };
+  return { ok: false, message };
+}
+
+function finishLogin({ username, mode, displayName, accessToken = '' }) {
+  setLock({ attempts: 0, until: 0 });
+  const session = {
+    username,
+    displayName: displayName || username,
+    mode,
+    accessToken,
+    issued: Date.now(),
+    expires: Date.now() + CONFIG.admin.sessionTtlMs
+  };
+  writeSession(session);
+  return { ok: true, session };
 }
 
 function initLogin() {
@@ -135,7 +247,7 @@ function initLogin() {
     if (errEl) errEl.textContent = '';
     const username = $('#login-username')?.value || '';
     const password = $('#login-password')?.value || '';
-    if (!username || !password) {
+    if (!username.trim() || !password) {
       if (errEl) errEl.textContent = 'İstifadəçi adı və şifrəni daxil edin.';
       return;
     }
@@ -147,9 +259,11 @@ function initLogin() {
         $('#login-password')?.focus();
         return;
       }
-      const session = readSession();
+      const session = readSession() || res.session;
       form.reset();
       enterAdmin(session);
+    } catch (err) {
+      if (errEl) errEl.textContent = err?.message || 'Giriş alınmadı. Yenidən cəhd edin.';
     } finally {
       setLoading(btn, false);
     }
@@ -158,17 +272,24 @@ function initLogin() {
 
 function enterAdmin(session) {
   state.authed = true;
+  state.authMode = session?.mode || 'local';
   const login = $('#login-screen');
   const app = $('#admin-app');
   if (login) login.hidden = true;
   if (app) app.hidden = false;
   const userLabel = $('#admin-user-label');
-  if (userLabel && session) userLabel.textContent = `Giriş: ${session.username}`;
+  if (userLabel && session) {
+    const modeText = session.mode === 'supabase' ? 'Supabase Auth' : 'yerli giriş';
+    userLabel.textContent = `${session.displayName || session.username} · ${modeText}`;
+  }
   const sAdminUser = $('#s-admin-user');
-  if (sAdminUser && session) sAdminUser.textContent = session.username;
+  if (sAdminUser && session) {
+    sAdminUser.textContent = `${session.displayName || session.username} (${session.mode === 'supabase' ? 'Supabase Auth' : 'yerli giriş'})`;
+  }
 
   initAdminUI();
   loadAllAppeals();
+  loadSettingsIntoForm();
 }
 
 function logout() {
@@ -179,6 +300,8 @@ function logout() {
   const app = $('#admin-app');
   if (app) app.hidden = true;
   if (login) login.hidden = false;
+  const errEl = $('#login-error');
+  if (errEl) errEl.textContent = '';
   $('#login-username')?.focus();
 }
 
@@ -239,7 +362,7 @@ function setView(view) {
     sec.hidden = sec.dataset.adminView !== view;
   });
   const title = $('#admin-view-title');
-  if (title) title.textContent = VIEW_TITLES[view] || 'Admin';
+  if (title) title.textContent = VIEW_TITLES[view] || 'İdarəetmə';
   renderCurrentView();
 }
 
@@ -250,7 +373,7 @@ function renderCurrentView() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Dashboard                                                           */
+/* İdarə lövhəsi                                                       */
 /* ------------------------------------------------------------------ */
 
 function renderDashboard() {
@@ -276,7 +399,6 @@ function renderDashboard() {
     `).join('');
   }
 
-  // Gündəlik qrafik
   const dailyWrap = $('#chart-daily');
   if (dailyWrap) {
     const days = dailyCounts(state.appeals, 14);
@@ -295,7 +417,6 @@ function renderDashboard() {
     }).join('');
   }
 
-  // Status bölgüsü
   const statusWrap = $('#chart-status');
   if (statusWrap) {
     const total = Math.max(1, stats.total);
@@ -311,7 +432,6 @@ function renderDashboard() {
     }).join('');
   }
 
-  // Kateqoriya bölgüsü
   const catWrap = $('#chart-category');
   if (catWrap) {
     const entries = Object.entries(stats.byCategory).sort((a, b) => b[1] - a[1]).slice(0, 10);
@@ -330,14 +450,13 @@ function renderDashboard() {
       : '<p class="muted">Hələ məlumat yoxdur.</p>';
   }
 
-  // Prioritet
   const prioWrap = $('#chart-priority');
   if (prioWrap) {
     const total = Math.max(1, stats.total);
     const items = [
       ['critical', 'Təcili', '#c22f2f'],
       ['high', 'Vacib', '#a86a00'],
-      ['normal', 'Adi', '#1f4fb0']
+      ['normal', 'Adi', '#1A4E73']
     ];
     prioWrap.innerHTML = items.map(([key, label, color]) => {
       const count = stats.byPriority[key] || 0;
@@ -351,7 +470,6 @@ function renderDashboard() {
     }).join('');
   }
 
-  // Son müraciətlər
   const recent = $('#recent-list');
   if (recent) {
     const list = state.appeals.slice(0, 5);
@@ -372,7 +490,7 @@ function renderDashboard() {
 
 function statusColor(status) {
   return {
-    new: '#1f4fb0',
+    new: '#1A4E73',
     in_review: '#e0a100',
     forwarded: '#5b4bd6',
     resolved: '#1a7f4b',
@@ -537,7 +655,6 @@ function initAppealsControls() {
     if (row) { e.preventDefault(); openAppealDetail(row.dataset.appealRow); }
   });
 
-  // Dashboard-dakı "son müraciətlər" düymələri
   $('#recent-list')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-open-appeal]');
     if (btn) openAppealDetail(btn.dataset.openAppeal);
@@ -622,7 +739,6 @@ function renderDetail() {
   badge.textContent = status.label;
   badge.className = `badge ${status.cls}`;
 
-  // Sahələr
   const fieldRows = [
     ['Kateqoriya', cat.label],
     ['Yönləndirilən bölmə', a.direction || cat.unit],
@@ -631,7 +747,6 @@ function renderDetail() {
     ['Prioritet', { normal: 'Adi', high: 'Vacib', critical: 'Təcili' }[a.priority] || 'Adi'],
     ['Fakültə / bölmə', a.faculty || '—'],
     ['Təhsil səviyyəsi', a.study_level || '—'],
-    ['Tələbə ID', a.student_id || '—'],
     ['Müraciət növü', a.anonymous ? 'Anonim' : 'Adlı'],
     ['Ad və soyad', a.anonymous ? '— (gizli)' : (a.full_name || '—')],
     ['E-poçt', a.anonymous ? '— (gizli)' : (a.email || '—')],
@@ -647,7 +762,6 @@ function renderDetail() {
     </div>
   `).join('');
 
-  // Əlavələr
   const attWrap = $('#detail-attachments');
   const atts = state.detailAttachments.length
     ? state.detailAttachments
@@ -661,7 +775,6 @@ function renderDetail() {
       `).join('')
     : '<span class="muted small">Əlavə fayl yoxdur.</span>';
 
-  // Tarixçə
   const timeline = $('#detail-timeline');
   const history = [...(a.history || [])].sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
   timeline.innerHTML = history.map((h) => {
@@ -691,7 +804,6 @@ function renderDetail() {
     `;
   }).join('') || '<li class="tl-empty">Qeyd yoxdur.</li>';
 
-  // Status seçimi
   const statusSel = $('#d-status');
   statusSel.innerHTML = STATUS_ORDER.map((s) => `<option value="${s}" ${s === a.status ? 'selected' : ''}>${escapeHtml(STATUSES[s].label)}</option>`).join('');
   const dirSel = $('#d-direction');
@@ -732,10 +844,13 @@ function initDetailModal() {
     const btn = $('#d-status-save');
     setLoading(btn, true);
     try {
-      const updated = await updateAppealStatus(a.code, status, { note, by: 'admin', direction });
-      state.detail = updated;
-      replaceInList(updated);
-      renderDetail();
+      await updateAppealStatus(a.code, status, { note, by: 'admin', direction });
+      const updated = await getAppeal(a.code);
+      if (updated) {
+        state.detail = updated;
+        replaceInList(updated);
+        renderDetail();
+      }
       showToast('Status yeniləndi.', 'success');
     } catch (err) {
       showToast(err?.message || 'Status yenilənmədi.', 'error');
@@ -811,16 +926,41 @@ function replaceInList(updated) {
 /* Ayarlar                                                             */
 /* ------------------------------------------------------------------ */
 
-function renderSettings() {
-  const keyInput = $('#s-gemini-key');
-  const modelSel = $('#s-gemini-model');
-  if (keyInput && !keyInput.value) {
-    try { keyInput.value = localStorage.getItem(CONFIG.storageKeys.geminiKey) || CONFIG.gemini.apiKey || ''; } catch { /* */ }
+async function loadSettingsIntoForm() {
+  try {
+    const settings = await getSettings({ force: true });
+    state.aiUrl = settings.ai_backend_url || '';
+  } catch {
+    state.aiUrl = '';
   }
-  if (modelSel) {
-    try { modelSel.value = localStorage.getItem(CONFIG.storageKeys.geminiModel) || CONFIG.gemini.model; } catch { /* */ }
-  }
+  const input = $('#s-ai-url');
+  if (input) input.value = state.aiUrl;
+  renderAiStatus(null);
+}
 
+function renderAiStatus(result) {
+  const wrap = $('#s-ai-status');
+  if (!wrap) return;
+  const current = state.aiUrl || CONFIG.ai.baseUrl;
+  let stateText = 'Yoxlanılmayıb';
+  if (result) {
+    if (result.ok) {
+      const kb = result.data?.kb_count;
+      stateText = `Onlayn${kb ? ` · bilik bazası: ${kb}` : ''}`;
+    } else {
+      stateText = `Əlçatan deyil (${result.error || 'xəta'})`;
+    }
+  }
+  wrap.innerHTML = `
+    <div class="detail-row"><dt>Aktiv ünvan (server)</dt><dd>${escapeHtml(state.aiUrl || '— (boşdur, yerli baza işlədilir)')}</dd></div>
+    <div class="detail-row"><dt>Standart ünvan (config)</dt><dd>${CONFIG.ai.baseUrl ? `<code>${escapeHtml(CONFIG.ai.baseUrl)}</code>` : '—'}</dd></div>
+    <div class="detail-row"><dt>Endpoint</dt><dd><code>POST /check-ticket</code></dd></div>
+    <div class="detail-row"><dt>Vəziyyət</dt><dd>${escapeHtml(stateText)}</dd></div>
+    <div class="detail-row"><dt>Yoxlanan ünvan</dt><dd>${escapeHtml(result?.url || current)}</dd></div>
+  `;
+}
+
+function renderSettings() {
   const info = $('#s-storage-info');
   if (info) {
     const total = state.appeals.length;
@@ -837,34 +977,57 @@ function renderSettings() {
   setText('s-version', `${CONFIG.site.version} · ${CONFIG.site.name}`);
   setText('s-origin', location.origin);
   const session = readSession();
-  if (session) setText('s-admin-user', session.username);
+  if (session) setText('s-admin-user', `${session.displayName || session.username} (${session.mode === 'supabase' ? 'Supabase Auth' : 'yerli giriş'})`);
   setText('s-loaded-at', state.loadedAt ? formatDate(state.loadedAt.toISOString()) : '—');
+
+  const input = $('#s-ai-url');
+  if (input && !input.value && state.aiUrl) input.value = state.aiUrl;
+  renderAiStatus(null);
 }
 
 function initSettingsControls() {
-  $('#s-gemini-save')?.addEventListener('click', () => {
-    const value = ($('#s-gemini-key')?.value || '').trim();
-    const model = $('#s-gemini-model')?.value || CONFIG.gemini.model;
-    if (value && !/^AIza[0-9A-Za-z_-]{20,}$/.test(value)) {
-      showToast('Açar «AIza» ilə başlayan Google API açarı olmalıdır.', 'error');
+  $('#s-ai-save')?.addEventListener('click', async () => {
+    const raw = ($('#s-ai-url')?.value || '').trim();
+    const url = raw ? normalizeUrl(raw) : '';
+    if (url && !/^https?:\/\/[^\s]+$/i.test(url)) {
+      showToast('Ünvan https:// ilə başlamalıdır.', 'error');
       return;
     }
+    const btn = $('#s-ai-save');
+    setLoading(btn, true);
     try {
-      if (value) localStorage.setItem(CONFIG.storageKeys.geminiKey, value);
-      else localStorage.removeItem(CONFIG.storageKeys.geminiKey);
-      localStorage.setItem(CONFIG.storageKeys.geminiModel, model);
-    } catch {
-      showToast('Brauzer yaddaşı əlçatan deyil.', 'error');
-      return;
+      const saved = await saveSettings({ ai_backend_url: url });
+      state.aiUrl = saved.ai_backend_url || '';
+      const input = $('#s-ai-url');
+      if (input) input.value = state.aiUrl;
+      try { localStorage.removeItem(CONFIG.storageKeys.aiUrl); } catch { /* */ }
+      renderAiStatus(null);
+      showToast(url ? 'AI servisinin ünvanı yadda saxlanıldı.' : 'Ünvan silindi — sayt yerli bazadan cavab verəcək.', 'success');
+    } catch (err) {
+      showToast(err?.message || 'Yadda saxlanmadı.', 'error');
+    } finally {
+      setLoading(btn, false);
     }
-    showToast(value ? 'Gemini açarı yadda saxlanıldı.' : 'Açar silindi.', 'success');
   });
 
-  $('#s-gemini-clear')?.addEventListener('click', () => {
-    try { localStorage.removeItem(CONFIG.storageKeys.geminiKey); } catch { /* */ }
-    const input = $('#s-gemini-key');
-    if (input) input.value = '';
-    showToast('Gemini açarı silindi.', 'info');
+  $('#s-ai-test')?.addEventListener('click', async () => {
+    const raw = ($('#s-ai-url')?.value || '').trim();
+    const url = raw ? normalizeUrl(raw) : (state.aiUrl || CONFIG.ai.baseUrl);
+    if (!url) {
+      showToast('Ünvanı yazın və ya AI servisini Render-də qaldırıb ünvanını buraya əlavə edin.', 'info');
+      return;
+    }
+    const btn = $('#s-ai-test');
+    setLoading(btn, true);
+    renderAiStatus(null);
+    try {
+      const res = await pingAi(url);
+      renderAiStatus({ ...res, url });
+      if (res.ok) showToast('AI servisi onlayndır.', 'success');
+      else showToast(`AI servisi əlçatan deyil: ${res.error || 'xəta'}`, 'error');
+    } finally {
+      setLoading(btn, false);
+    }
   });
 
   $('#s-export-json')?.addEventListener('click', () => {
@@ -902,7 +1065,6 @@ function initAdminUI() {
   initDetailModal();
   initSettingsControls();
 
-  // Sessiya vaxtı bitəndə avtomatik çıxış
   setInterval(() => {
     if (state.authed && !readSession()) logout();
   }, 30000);

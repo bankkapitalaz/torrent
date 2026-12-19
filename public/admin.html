@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#0f2450">
-  <title>Admin Panel — BDU Müraciət Sistemi</title>
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <meta name="theme-color" content="#1A4E73">
+  <title>İdarəetmə paneli — BDU Müraciət Sistemi</title>
+  <link rel="icon" type="image/png" href="/img/favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
@@ -16,32 +16,15 @@
 </head>
 <body class="admin-body">
 
-  <!-- ============================ GİRİŞ EKRANI ============================ -->
   <section class="login-screen" id="login-screen">
     <form class="login-card" id="login-form" novalidate autocomplete="off">
-      <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 64 64" width="52" height="52" role="img" aria-label="BDU">
-          <defs>
-            <linearGradient id="login-g" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#122b63"/>
-              <stop offset="1" stop-color="#1f4fb0"/>
-            </linearGradient>
-          </defs>
-          <rect width="64" height="64" rx="14" fill="url(#login-g)"/>
-          <path d="M32 13 54 25H10L32 13Z" fill="#e8b83a"/>
-          <rect x="16" y="28" width="5" height="17" rx="1.5" fill="#fff"/>
-          <rect x="26" y="28" width="5" height="17" rx="1.5" fill="#fff"/>
-          <rect x="36" y="28" width="5" height="17" rx="1.5" fill="#fff"/>
-          <rect x="46" y="28" width="5" height="17" rx="1.5" fill="#fff"/>
-          <rect x="10" y="47" width="44" height="5" rx="2" fill="#e8b83a"/>
-        </svg>
-      </span>
-      <h1>Admin Panel</h1>
-      <p>BDU Müraciət Sistemi — idarəetmə girişi</p>
+      <img class="login-logo" src="/img/logo.png" alt="Bakı Dövlət Universitetinin emblemi" width="72" height="72">
+      <h1>İdarəetmə paneli</h1>
+      <p>BDU Müraciət Sistemi — səlahiyyətli giriş</p>
 
       <div class="field">
-        <label for="login-username">İstifadəçi adı</label>
-        <input type="text" id="login-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        <label for="login-username">İstifadəçi adı və ya e-poçt</label>
+        <input type="text" id="login-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="torrent və ya ad@bsu.edu.az" required>
       </div>
       <div class="field">
         <label for="login-password">Şifrə</label>
@@ -60,42 +43,31 @@
     </form>
   </section>
 
-  <!-- ============================ ADMIN TƏTBİQİ ============================ -->
   <div class="admin-shell" id="admin-app" hidden>
-    <aside class="admin-side" aria-label="Admin menyusu">
-      <a class="brand" href="/admin.html" aria-label="Admin panel — dashboard">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 64 64" width="36" height="36" role="img" aria-label="BDU">
-            <rect width="64" height="64" rx="14" fill="#1f4fb0"/>
-            <path d="M32 13 54 25H10L32 13Z" fill="#e8b83a"/>
-            <rect x="16" y="28" width="5" height="17" rx="1.5" fill="#fff"/>
-            <rect x="26" y="28" width="5" height="17" rx="1.5" fill="#fff"/>
-            <rect x="36" y="28" width="5" height="17" rx="1.5" fill="#fff"/>
-            <rect x="46" y="28" width="5" height="17" rx="1.5" fill="#fff"/>
-            <rect x="10" y="47" width="44" height="5" rx="2" fill="#e8b83a"/>
-          </svg>
-        </span>
+    <aside class="admin-side" aria-label="İdarəetmə menyusu">
+      <a class="brand" href="/admin.html" aria-label="İdarəetmə paneli — idarə lövhəsi">
+        <img class="brand-logo" src="/img/logo.png" alt="BDU emblemi" width="40" height="40">
         <span class="brand-text">
-          <strong>Admin Panel</strong>
+          <strong>İdarəetmə</strong>
           <small>BDU Müraciət</small>
         </span>
       </a>
 
       <nav class="admin-nav" aria-label="Bölmələr">
-        <button type="button" data-admin-nav="dashboard" class="active" aria-current="page">
+        <button type="button" data-admin-nav="dashboard" class="active" aria-current="page" title="İdarə lövhəsi">
           <i class="fa-solid fa-chart-pie" aria-hidden="true"></i><span class="label">İdarə lövhəsi</span>
         </button>
-        <button type="button" data-admin-nav="appeals">
+        <button type="button" data-admin-nav="appeals" title="Müraciətlər">
           <i class="fa-solid fa-inbox" aria-hidden="true"></i><span class="label">Müraciətlər</span>
         </button>
-        <button type="button" data-admin-nav="settings">
+        <button type="button" data-admin-nav="settings" title="Ayarlar">
           <i class="fa-solid fa-gear" aria-hidden="true"></i><span class="label">Ayarlar</span>
         </button>
       </nav>
 
       <div class="admin-side-foot">
-        <a href="/" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-globe" aria-hidden="true"></i> <span>Sayta keç</span></a>
-        <button type="button" id="logout-btn"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> <span>Çıxış</span></button>
+        <a href="/" target="_blank" rel="noopener noreferrer" title="Sayta keç"><i class="fa-solid fa-globe" aria-hidden="true"></i> <span>Sayta keç</span></a>
+        <button type="button" id="logout-btn" title="Çıxış"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> <span>Çıxış</span></button>
       </div>
     </aside>
 
@@ -103,13 +75,12 @@
       <header class="admin-top">
         <h1 id="admin-view-title">İdarə lövhəsi</h1>
         <div class="admin-top-actions">
-          <span class="muted small" id="admin-user-label"></span>
+          <span class="admin-user" id="admin-user-label"></span>
           <button type="button" class="btn btn-outline btn-sm" id="refresh-btn"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Yenilə</button>
         </div>
       </header>
 
       <div class="admin-content" id="admin-content">
-        <!-- ==================== DASHBOARD ==================== -->
         <section data-admin-view="dashboard" aria-label="İdarə lövhəsi">
           <div class="kpi-grid" id="kpi-grid"></div>
 
@@ -140,7 +111,6 @@
           </div>
         </section>
 
-        <!-- ==================== MÜRACİƏTLƏR ==================== -->
         <section data-admin-view="appeals" aria-label="Müraciətlər" hidden>
           <div class="toolbar" id="appeals-toolbar">
             <div class="field search">
@@ -228,31 +198,24 @@
           <div class="pagination" id="appeals-pagination"></div>
         </section>
 
-        <!-- ==================== AYARLAR ==================== -->
         <section data-admin-view="settings" aria-label="Ayarlar" hidden>
           <div class="card settings-card">
-            <h3><i class="fa-solid fa-key" aria-hidden="true"></i> Gemini API açarı (chatbot)</h3>
-            <p class="muted">Açar yalnız bu brauzerdə (localStorage) saxlanılır və saytın chatbotu tərəfindən istifadə olunur. Boş olduqda chatbot yerli bilik bazasından mənbəli cavab verir.</p>
+            <h3><i class="fa-solid fa-robot" aria-hidden="true"></i> AI köməkçi servisi</h3>
+            <p class="muted">Saytdakı çatbot sorğuları ayrıca servisin <code>POST /check-ticket</code> endpoint-inə yönləndirilir. Ünvan Supabase-də <code>settings/app.json</code> faylında saxlanılır və bütün cihazlarda eynidir.</p>
             <div class="field">
-              <label for="s-gemini-key">API açarı</label>
-              <input type="password" id="s-gemini-key" placeholder="AIza…" autocomplete="off" spellcheck="false">
+              <label for="s-ai-url">AI servisinin ünvanı</label>
+              <input type="url" id="s-ai-url" placeholder="https://bdu-ai-backend.onrender.com" spellcheck="false" autocomplete="off">
+              <p class="hint">Render-də yaradılan servisin ünvanı (məs. <code>https://bdu-ai-backend.onrender.com</code>). Boş saxlanılsa, sayt yerli bilik bazasından cavab verir.</p>
             </div>
-            <div class="field">
-              <label for="s-gemini-model">Model</label>
-              <select id="s-gemini-model">
-                <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-                <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
-                <option value="gemini-2.0-flash">gemini-2.0-flash</option>
-              </select>
+            <div class="flex" style="margin-bottom:12px">
+              <button type="button" class="btn btn-primary" id="s-ai-save"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Yadda saxla</button>
+              <button type="button" class="btn btn-outline" id="s-ai-test"><i class="fa-solid fa-plug-circle-check" aria-hidden="true"></i> Bağlantını yoxla</button>
             </div>
-            <div class="flex">
-              <button type="button" class="btn btn-primary" id="s-gemini-save"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Yadda saxla</button>
-              <button type="button" class="btn btn-outline" id="s-gemini-clear"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Sil</button>
-            </div>
+            <div class="detail-list" id="s-ai-status"></div>
           </div>
 
           <div class="card settings-card">
-            <h3><i class="fa-solid fa-database" aria-hidden="true"></i> Məlumat məntəqəsi</h3>
+            <h3><i class="fa-solid fa-database" aria-hidden="true"></i> Məlumat yerləşməsi</h3>
             <p class="muted">Müraciətlər Supabase Storage-da <code>bdu-muraciet</code> bucket-ində saxlanılır. Bütün əməliyyatlar brauzerdən birbaşa aparılır.</p>
             <div class="detail-list" id="s-storage-info"></div>
             <div class="flex" style="margin-top:12px">
@@ -265,9 +228,9 @@
             <h3><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Sistem haqqında</h3>
             <div class="detail-list">
               <div class="detail-row"><dt>Versiya</dt><dd id="s-version">—</dd></div>
-              <div class="detail-row"><dt>Sayt</dt><dd>Statik sayt (Render Static Site) — backend yoxdur</dd></div>
+              <div class="detail-row"><dt>Sayt</dt><dd>Statik sayt (Render Static Site)</dd></div>
               <div class="detail-row"><dt>Domen</dt><dd id="s-origin">—</dd></div>
-              <div class="detail-row"><dt>Admin istifadəçi</dt><dd id="s-admin-user">—</dd></div>
+              <div class="detail-row"><dt>Giriş</dt><dd id="s-admin-user">—</dd></div>
               <div class="detail-row"><dt>Son məlumat yenilənməsi</dt><dd id="s-loaded-at">—</dd></div>
             </div>
           </div>
@@ -276,10 +239,9 @@
     </div>
   </div>
 
-  <!-- ============================ MÜRACİƏT DETALI MODALI ============================ -->
   <div class="modal" id="detail-modal" hidden role="dialog" aria-modal="true" aria-labelledby="detail-title">
     <div class="modal-backdrop" data-close-detail></div>
-    <div class="modal-card" style="max-width:860px">
+    <div class="modal-card" style="max-width:880px">
       <header class="modal-head">
         <div>
           <h2 id="detail-title">Müraciət</h2>
