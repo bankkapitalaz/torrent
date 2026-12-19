@@ -43,266 +43,33 @@ const state = {
   detailCode: null,
   detail: null,
   detailAttachments: [],
-  aiUrl: ''
+  aiUrl: '',
+  storageBlocked: false
 };
 
 /* ------------------------------------------------------------------ */
-/* Supabase Auth (email + şifrə)                                       */
+/* Giriş tələb olunmur                                                 */
 /* ------------------------------------------------------------------ */
+/* İdarəetmə paneli açıq giriş rejimindədir: panel açılan kimi bütün
+   məlumatlar (müraciətlər, statistika, ayarlar) yüklənir. İstifadəçi
+   hesabı / Supabase Auth yalnız saytın ictimai hissəsindəki #/account
+   bölməsində istifadə olunur. */
 
-const authBase = `${CONFIG.supabase.url}/auth/v1`;
-
-function authHeaders() {
-  return {
-    apikey: CONFIG.supabase.key,
-    'Content-Type': 'application/json'
-  };
+function adminLabel() {
+  return 'Açıq giriş (giriş tələb olunmur)';
 }
 
-/** Supabase Auth ilə e-poçt + şifrə girişi. Uğurlu olarsa istifadəçini qaytarır. */
-async function supabaseSignIn(email, password) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
-  let res;
-  try {
-    res = await fetch(`${authBase}/token?grant_type=password`, {
-      method: 'POST',
-      headers: authHeaders(),
-      body: JSON.stringify({ email, password }),
-      signal: controller.signal
-    });
-  } catch (err) {
-    clearTimeout(timer);
-    throw Object.assign(new Error('Supabase Auth servisinə qoşulmaq mümkün olmadı.'), {
-      code: err?.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK'
-    });
-  }
-  clearTimeout(timer);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const msg = data.error_description || data.msg || data.error || `HTTP ${res.status}`;
-    const code = String(data.error_code || data.error || '');
-    if (/invalid_credentials|invalid_grant|Invalid login/i.test(`${code} ${msg}`)) {
-      throw Object.assign(new Error('E-poçt və ya şifrə yanlışdır.'), { code: 'BAD_CREDENTIALS', status: res.status });
-    }
-    throw Object.assign(new Error(`Supabase Auth: ${msg}`), { code: code || 'AUTH_ERROR', status: res.status });
-  }
-  return data;
-}
-
-/* ------------------------------------------------------------------ */
-/* Giriş / sessiya                                                     */
-/* ------------------------------------------------------------------ */
-
-function readSession() {
-  try {
-    const raw = sessionStorage.getItem(CONFIG.storageKeys.adminSession);
-    if (!raw) return null;
-    const s = JSON.parse(raw);
-    if (!s || !s.expires || Date.now() > s.expires) return null;
-    return s;
-  } catch {
-    return null;
-  }
-}
-
-function writeSession(session) {
-  try {
-    sessionStorage.setItem(CONFIG.storageKeys.adminSession, JSON.stringify(session));
-  } catch { /* */ }
-  return session;
-}
-
-function clearSession() {
-  try {
-    sessionStorage.removeItem(CONFIG.storageKeys.adminSession);
-  } catch { /* */ }
-}
-
-function getLock() {
-  try {
-    const raw = localStorage.getItem(CONFIG.storageKeys.adminLock);
-    if (!raw) return { attempts: 0, until: 0 };
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return { attempts: 0, until: 0 };
-    if (parsed.until && Date.now() > parsed.until) return { attempts: 0, until: 0 };
-    return parsed;
-  } catch {
-    return { attempts: 0, until: 0 };
-  }
-}
-
-function setLock(lock) {
-  try {
-    localStorage.setItem(CONFIG.storageKeys.adminLock, JSON.stringify(lock));
-  } catch { /* */ }
-}
-
-function looksLikeEmail(value) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
-}
-
-async function localCheck(username, password) {
-  const uHash = await sha256Hex(String(username ?? '').trim().toLowerCase());
-  const pHash = await sha256Hex(String(password ?? ''));
-  return uHash === CONFIG.admin.usernameHash && pHash === CONFIG.admin.passwordHash;
-}
-
-/**
- * Giriş yoxlaması:
- *   - e-poçt daxil edilibsə → Supabase Auth
- *   - yerli istifadəçi adı → əvvəl yerli heş, sonra {ad}@domain ilə Supabase Auth
- */
-async function doLogin(username, password) {
-  const lock = getLock();
-  if (lock.until && Date.now() < lock.until) {
-    const left = Math.ceil((lock.until - Date.now()) / 1000);
-    return { ok: false, message: `Çox sayda yanlış cəhd. ${left} saniyə sonra yenidən yoxlayın.` };
-  }
-
-  const user = String(username ?? '').trim();
-  const pass = String(password ?? '');
-
-  if (looksLikeEmail(user)) {
-    try {
-      const data = await supabaseSignIn(user.toLowerCase(), pass);
-      const meta = data.user?.user_metadata || {};
-      return finishLogin({
-        username: user.toLowerCase(),
-        mode: 'supabase',
-        displayName: meta.display_name || user.toLowerCase(),
-        accessToken: data.access_token || ''
-      });
-    } catch (err) {
-      return recordFailure(err?.message || 'Giriş alınmadı.');
-    }
-  }
-
-  // 1) Yerli yoxlama
-  if (await localCheck(user, pass)) {
-    return finishLogin({ username: user.toLowerCase(), mode: 'local', displayName: user.toLowerCase() });
-  }
-
-  // 2) Supabase Auth: {istifadəçi adı}@{domen} (məs. torrent@bsu.edu.az)
-  const email = `${user.toLowerCase()}@${CONFIG.admin.emailDomain}`;
-  try {
-    const data = await supabaseSignIn(email, pass);
-    return finishLogin({
-      username: email,
-      mode: 'supabase',
-      displayName: data.user?.user_metadata?.display_name || user.toLowerCase(),
-      accessToken: data.access_token || ''
-    });
-  } catch (err) {
-    if (err?.code === 'BAD_CREDENTIALS' || err?.code === 'TIMEOUT' || err?.code === 'NETWORK') {
-      return recordFailure('İstifadəçi adı və ya şifrə yanlışdır.');
-    }
-    return recordFailure(err?.message || 'Giriş alınmadı.');
-  }
-}
-
-function recordFailure(message) {
-  const lock = getLock();
-  const attempts = (lock.attempts || 0) + 1;
-  if (attempts >= CONFIG.admin.maxAttempts) {
-    setLock({ attempts: 0, until: Date.now() + CONFIG.admin.lockoutMs });
-    return { ok: false, message: 'Çox sayda yanlış cəhd. 30 saniyə sonra yenidən yoxlayın.' };
-  }
-  setLock({ attempts, until: 0 });
-  return { ok: false, message };
-}
-
-function finishLogin({ username, mode, displayName, accessToken = '' }) {
-  setLock({ attempts: 0, until: 0 });
-  const session = {
-    username,
-    displayName: displayName || username,
-    mode,
-    accessToken,
-    issued: Date.now(),
-    expires: Date.now() + CONFIG.admin.sessionTtlMs
-  };
-  writeSession(session);
-  return { ok: true, session };
-}
-
-function initLogin() {
-  const form = $('#login-form');
-  if (!form) return;
-
-  $('#login-pass-toggle')?.addEventListener('click', () => {
-    const input = $('#login-password');
-    const icon = $('#login-pass-toggle i');
-    if (!input) return;
-    const show = input.type === 'password';
-    input.type = show ? 'text' : 'password';
-    icon?.classList.toggle('fa-eye', !show);
-    icon?.classList.toggle('fa-eye-slash', show);
-  });
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const errEl = $('#login-error');
-    const btn = $('#login-submit');
-    if (errEl) errEl.textContent = '';
-    const username = $('#login-username')?.value || '';
-    const password = $('#login-password')?.value || '';
-    if (!username.trim() || !password) {
-      if (errEl) errEl.textContent = 'İstifadəçi adı və şifrəni daxil edin.';
-      return;
-    }
-    setLoading(btn, true);
-    try {
-      const res = await doLogin(username, password);
-      if (!res.ok) {
-        if (errEl) errEl.textContent = res.message;
-        $('#login-password')?.focus();
-        return;
-      }
-      const session = readSession() || res.session;
-      form.reset();
-      enterAdmin(session);
-    } catch (err) {
-      if (errEl) errEl.textContent = err?.message || 'Giriş alınmadı. Yenidən cəhd edin.';
-    } finally {
-      setLoading(btn, false);
-    }
-  });
-}
-
-function enterAdmin(session) {
+function enterAdmin() {
   state.authed = true;
-  state.authMode = session?.mode || 'local';
   const login = $('#login-screen');
-  const app = $('#admin-app');
   if (login) login.hidden = true;
+  const app = $('#admin-app');
   if (app) app.hidden = false;
   const userLabel = $('#admin-user-label');
-  if (userLabel && session) {
-    const modeText = session.mode === 'supabase' ? 'Supabase Auth' : 'yerli giriş';
-    userLabel.textContent = `${session.displayName || session.username} · ${modeText}`;
-  }
+  if (userLabel) userLabel.textContent = adminLabel();
   const sAdminUser = $('#s-admin-user');
-  if (sAdminUser && session) {
-    sAdminUser.textContent = `${session.displayName || session.username} (${session.mode === 'supabase' ? 'Supabase Auth' : 'yerli giriş'})`;
-  }
-
+  if (sAdminUser) sAdminUser.textContent = adminLabel();
   initAdminUI();
-  loadAllAppeals();
-  loadSettingsIntoForm();
-}
-
-function logout() {
-  clearSession();
-  state.authed = false;
-  state.appeals = [];
-  const login = $('#login-screen');
-  const app = $('#admin-app');
-  if (app) app.hidden = true;
-  if (login) login.hidden = false;
-  const errEl = $('#login-error');
-  if (errEl) errEl.textContent = '';
-  $('#login-username')?.focus();
 }
 
 /* ------------------------------------------------------------------ */
@@ -320,11 +87,15 @@ async function loadAllAppeals(silent = false) {
   }
 
   try {
-    const { appeals, failed, listed } = await getAllAppeals();
+    const { appeals, failed, listed, storageBlocked } = await getAllAppeals();
     state.appeals = appeals;
     state.failed = failed || [];
+    state.storageBlocked = Boolean(storageBlocked);
     state.loadedAt = new Date();
-    if (failed && failed.length) {
+    renderSetupBanner();
+    if (storageBlocked) {
+      showToast('Supabase Storage icazəsi yoxdur — supabase/schema.sql skriptini işlədin.', 'error', 8000);
+    } else if (failed && failed.length) {
       showToast(`${failed.length} müraciət oxunmadı (${listed} mövcud).`, 'info', 5000);
     } else if (!silent) {
       showToast(`${appeals.length} müraciət yükləndi.`, 'success', 2200);
@@ -486,6 +257,26 @@ function renderDashboard() {
         `).join('')
       : '<p class="muted">Müraciət yoxdur.</p>';
   }
+}
+
+function renderSetupBanner() {
+  const banner = $('#admin-setup-banner');
+  if (!banner) return;
+  if (!state.storageBlocked) {
+    banner.hidden = true;
+    banner.innerHTML = '';
+    return;
+  }
+  banner.hidden = false;
+  banner.innerHTML = `
+    <div class="notice notice-error" role="alert">
+      <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+      <div>
+        <p><strong>Supabase Storage icazəsi yoxdur.</strong> Müraciətlər oxunmur, çünki bucket üçün RLS siyasətləri hələ yaradılmayıb.</p>
+        <p>Supabase Dashboard → SQL Editor açın və <code>supabase/schema.sql</code> faylının məzmununu işlədin:
+          <a href="${escapeHtml(CONFIG.supabase.sqlEditorUrl)}" target="_blank" rel="noopener noreferrer">SQL Editor</a></p>
+      </div>
+    </div>`;
 }
 
 function statusColor(status) {
@@ -976,8 +767,7 @@ function renderSettings() {
   const setText = (id, text) => { const el = $(`#${id}`); if (el) el.textContent = text; };
   setText('s-version', `${CONFIG.site.version} · ${CONFIG.site.name}`);
   setText('s-origin', location.origin);
-  const session = readSession();
-  if (session) setText('s-admin-user', `${session.displayName || session.username} (${session.mode === 'supabase' ? 'Supabase Auth' : 'yerli giriş'})`);
+  setText('s-admin-user', adminLabel());
   setText('s-loaded-at', state.loadedAt ? formatDate(state.loadedAt.toISOString()) : '—');
 
   const input = $('#s-ai-url');
@@ -1058,32 +848,20 @@ function initAdminUI() {
   $$('.admin-nav button').forEach((btn) => {
     btn.addEventListener('click', () => setView(btn.dataset.adminNav));
   });
-  $('#logout-btn')?.addEventListener('click', logout);
   $('#refresh-btn')?.addEventListener('click', () => loadAllAppeals());
 
   initAppealsControls();
   initDetailModal();
   initSettingsControls();
 
-  setInterval(() => {
-    if (state.authed && !readSession()) logout();
-  }, 30000);
-
   setView('dashboard');
 }
 
 function init() {
-  initLogin();
-  const session = readSession();
-  if (session) {
-    enterAdmin(session);
-  } else {
-    const login = $('#login-screen');
-    if (login) login.hidden = false;
-    const app = $('#admin-app');
-    if (app) app.hidden = true;
-    $('#login-username')?.focus();
-  }
+  enterAdmin();
+  renderSetupBanner();
+  loadAllAppeals();
+  loadSettingsIntoForm();
 }
 
 if (document.readyState === 'loading') {

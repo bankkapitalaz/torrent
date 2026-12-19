@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css">
   <link rel="stylesheet" href="/css/styles.css">
+  <script src="/vendor/supabase.js"></script>
   <script type="module" src="/js/app.js"></script>
 </head>
 <body>
@@ -37,6 +38,7 @@
         <a href="#/" data-nav="home"><i class="fa-solid fa-house" aria-hidden="true"></i> Ana səhifə</a>
         <a href="#/apply" data-nav="apply"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Sorğu göndər</a>
         <a href="#/track" data-nav="track"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> İzləmə</a>
+        <a href="#/account" data-nav="account" id="account-nav-link" title="Hesabınıza daxil olun"><i class="fa-solid fa-circle-user" aria-hidden="true"></i> <span class="account-nav-label">Hesab</span></a>
       </nav>
     </div>
   </header>
@@ -356,6 +358,21 @@
       </div>
     </section>
 
+    <section class="view" id="view-account" data-view="account" hidden>
+      <div class="container page-container">
+        <header class="page-head">
+          <p class="eyebrow eyebrow-dark"><i class="fa-solid fa-circle-user" aria-hidden="true"></i> Şəxsi hesab</p>
+          <h1>Hesabınız</h1>
+          <p class="muted">Qeydiyyatdan keçin, hesabınıza daxil olun və şəxsi məlumatlarınızı idarə edin. Sessiya bu cihazda saxlanılır — səhifəni yenilədikdə yenidən giriş tələb olunmur.</p>
+        </header>
+
+        <div class="account-status" id="account-status"></div>
+        <div id="account-content">
+          <p class="muted">Yüklənir…</p>
+        </div>
+      </div>
+    </section>
+
     <section class="view" id="view-track" data-view="track" hidden>
       <div class="container page-container">
         <header class="page-head">
@@ -479,6 +496,7 @@
         <a href="#/">Ana səhifə</a>
         <a href="#/apply">Sorğu göndər</a>
         <a href="#/track">İzləmə</a>
+        <a href="#/account">Hesab</a>
       </nav>
       <div class="footer-contact">
         <p><i class="fa-solid fa-location-dot" aria-hidden="true"></i> Akademik Zahid Xəlilov küçəsi 33, Bakı</p>

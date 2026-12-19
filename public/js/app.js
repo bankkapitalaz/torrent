@@ -14,9 +14,11 @@ import {
 import {
   createAppeal, saveAppeal, uploadAttachment, verifyAppealAccess, appendToAppeal,
   listAttachments, getAttachmentUrl, getSettings, resolveAiBaseUrl, pingAi,
-  listSavedAppeals, saveLocalAppeal, removeLocalAppeal
+  listSavedAppeals, saveLocalAppeal, removeLocalAppeal, linkAppealToUser
 } from './store.js';
 import { SUGGESTED_QUESTIONS, answerQuestion } from './chatbot.js';
+import { initAccount, openAccount, handleAuthRedirect, updateAccountIndicator, isValidEmail } from './account.js';
+import { initAuth, getAuthState, subscribeAuth } from './auth.js';
 import { $, $$, showToast, copyText, setLoading, clearErrors, showFieldErrors } from './ui.js';
 
 const state = {
@@ -44,11 +46,12 @@ function parseHash() {
   const params = new URLSearchParams(raw.split('?')[1] || '');
   if (path.startsWith('/apply')) return { route: 'apply', params };
   if (path.startsWith('/track')) return { route: 'track', params };
+  if (path.startsWith('/account')) return { route: 'account', params };
   return { route: 'home', params };
 }
 
 function navigate(route, params) {
-  const hash = { home: '#/', apply: '#/apply', track: '#/track' }[route] || '#/';
+  const hash = { home: '#/', apply: '#/apply', track: '#/track', account: '#/account' }[route] || '#/';
   if (location.hash !== hash) {
     location.hash = params ? `${hash}?${params}` : hash;
   } else {
@@ -83,6 +86,9 @@ function renderRoute() {
   }
   if (route === 'apply') {
     if (state.apply.step === 1) $('#f-category')?.focus({ preventScroll: true });
+  }
+  if (route === 'account') {
+    openAccount();
   }
 }
 
@@ -493,6 +499,11 @@ async function submitAppeal() {
     }
 
     saveLocalAppeal({ code: appeal.code, pin, subject: appeal.subject, created_at: appeal.created_at });
+    // Giriş edilmiş istifadəçi üçün müraciəti hesaba bağlayırıq (RLS: yalnız öz id-si)
+    try {
+      const auth = getAuthState();
+      if (auth?.user && auth.user.id) await linkAppealToUser(auth.user.id, appeal.code);
+    } catch { /* əlaqə yaradılmadısa əsas axın davam edir */ }
 
     state.apply.lastResult = { code: appeal.code, pin };
     state.apply.files = [];
@@ -1118,6 +1129,8 @@ function initFooterYear() {
 
 function init() {
   initNav();
+  initAuth();
+  initAccount();
   initApplyForm();
   initTrack();
   initChatbot();
@@ -1126,7 +1139,24 @@ function init() {
   initFooterYear();
 
   window.addEventListener('hashchange', renderRoute);
-  renderRoute();
+
+  // Sessiya vəziyyəti dəyişdikdə başlıqdakı hesab göstəricisini yenilə
+  subscribeAuth(() => {
+    updateAccountIndicator();
+    if (state.route === 'account') openAccount();
+  });
+  window.addEventListener('bdu:auth-changed', () => {
+    updateAccountIndicator();
+    if (state.route === 'account') openAccount();
+  });
+  updateAccountIndicator();
+
+  // Şifrə bərpası / e-poçt təsdiqi linkindən qayıdış
+  if (handleAuthRedirect()) {
+    renderRoute();
+  } else {
+    renderRoute();
+  }
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {

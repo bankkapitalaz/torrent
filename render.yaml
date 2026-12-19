@@ -4,7 +4,13 @@ services:
     name: bdu-muraciet
     runtime: static
     staticPublishPath: ./public
+    buildCommand: node scripts/build-env.mjs
     pullRequestPreviewsEnabled: false
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
     headers:
       - path: /*
         name: X-Frame-Options

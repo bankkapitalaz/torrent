@@ -16,34 +16,7 @@
 </head>
 <body class="admin-body">
 
-  <section class="login-screen" id="login-screen">
-    <form class="login-card" id="login-form" novalidate autocomplete="off">
-      <img class="login-logo" src="/img/logo.png" alt="Bakı Dövlət Universitetinin emblemi" width="72" height="72">
-      <h1>İdarəetmə paneli</h1>
-      <p>BDU Müraciət Sistemi — səlahiyyətli giriş</p>
-
-      <div class="field">
-        <label for="login-username">İstifadəçi adı və ya e-poçt</label>
-        <input type="text" id="login-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="torrent və ya ad@bsu.edu.az" required>
-      </div>
-      <div class="field">
-        <label for="login-password">Şifrə</label>
-        <div class="input-with-btn">
-          <input type="password" id="login-password" name="password" autocomplete="current-password" required>
-          <button type="button" class="btn btn-outline btn-sm" id="login-pass-toggle" aria-label="Şifrəni göstər/gizlət"><i class="fa-regular fa-eye" aria-hidden="true"></i></button>
-        </div>
-      </div>
-
-      <p class="login-error" id="login-error" role="alert"></p>
-      <button type="submit" class="btn btn-primary btn-lg" id="login-submit">
-        <span class="btn-label"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> Daxil ol</span>
-        <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> Yoxlanılır…</span>
-      </button>
-      <p class="login-foot"><a href="/"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Sayta qayıt</a></p>
-    </form>
-  </section>
-
-  <div class="admin-shell" id="admin-app" hidden>
+  <div class="admin-shell" id="admin-app">
     <aside class="admin-side" aria-label="İdarəetmə menyusu">
       <a class="brand" href="/admin.html" aria-label="İdarəetmə paneli — idarə lövhəsi">
         <img class="brand-logo" src="/img/logo.png" alt="BDU emblemi" width="40" height="40">
@@ -67,7 +40,7 @@
 
       <div class="admin-side-foot">
         <a href="/" target="_blank" rel="noopener noreferrer" title="Sayta keç"><i class="fa-solid fa-globe" aria-hidden="true"></i> <span>Sayta keç</span></a>
-        <button type="button" id="logout-btn" title="Çıxış"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> <span>Çıxış</span></button>
+        <a href="/#/account" target="_blank" rel="noopener noreferrer" title="İstifadəçi hesabı"><i class="fa-solid fa-circle-user" aria-hidden="true"></i> <span>Hesab</span></a>
       </div>
     </aside>
 
@@ -81,6 +54,8 @@
       </header>
 
       <div class="admin-content" id="admin-content">
+        <div id="admin-setup-banner" hidden></div>
+
         <section data-admin-view="dashboard" aria-label="İdarə lövhəsi">
           <div class="kpi-grid" id="kpi-grid"></div>
 

@@ -180,18 +180,9 @@ try {
   admin.on('pageerror', (e) => adminErrors.push(e.message));
   admin.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) adminErrors.push(`console: ${m.text()}`); });
   await admin.goto(`${BASE}/admin.html`, { waitUntil: 'domcontentloaded' });
-  const sidePos = await admin.locator('.admin-app, #admin-app').count();
-  check('Admin: səhifə açılır', sidePos >= 0);
-  await admin.fill('#login-username', 'torrent');
-  await admin.fill('#login-password', 'wrong');
-  await admin.click('#login-submit');
-  await admin.waitForFunction(() => document.querySelector('#login-error')?.textContent.trim().length > 0, null, { timeout: 8000 });
-  check('Admin: yanlış şifrə rədd olunur', ((await admin.locator('#login-error').textContent()) || '').includes('yanlış'));
-
-  await admin.fill('#login-password', '0618');
-  await admin.click('#login-submit');
+  // İdarəetmə paneli açıq giriş rejimindədir (login tələb olunmur)
   await admin.waitForSelector('#admin-app:not([hidden])', { timeout: 8000 });
-  check('Admin: düzgün giriş', true);
+  check('Admin: giriş tələb olunmadan açılır', true);
 
   const asideBox = await admin.locator('.admin-side').boundingBox();
   const mainBox = await admin.locator('.admin-main').boundingBox();

@@ -1,46 +1,59 @@
 /**
  * BDU Müraciət Sistemi — konfiqurasiya
  * ------------------------------------------------------------------
- * Sayt statikdir (Render Static Site). Müraciətlər Supabase Storage
- * REST API vasitəsilə brauzerdən birbaşa oxunur və yazılır.
- * Çatbotun cavabları ayrıca FastAPI servisindən (ai_backend/)
- * POST /check-ticket endpoint-i ilə alınır; servis əlçatan deyilsə
- * cavab yerli bilik bazasından verilir.
+ * Sayt statikdir (Render Static Site). Bütün əməliyyatlar brauzerdən
+ * birbaşa Supabase REST API vasitəsilə aparılır:
+ *   • Supabase Auth  — qeydiyyat, giriş, çıxış, şifrə bərpası, sessiya
+ *   • Supabase PostgreSQL (PostgREST) — istifadəçi profilləri (RLS ilə)
+ *   • Supabase Storage — müraciət JSON-ları, əlavə fayllar, parametrlər
+ *
+ * AÇARLAR (environment variables):
+ *   SUPABASE_URL               — layihə ünvanı
+ *   SUPABASE_PUBLISHABLE_KEY   — publishable / anon açarı (brauzer üçün təhlükəsizdir)
+ *
+ * Bu faylda `service_role` / `secret` açarı SAXLANILMIR və brauzerə
+ * göndərilmir. Açarlar `scripts/build-env.mjs` tərəfindən build zamanı
+ * `public/js/env.js` faylına yazılır (Render → Environment → Environment
+ * Variables). `env.js` yoxdursa aşağıdakı ehtiyat dəyərlər işlədilir —
+ * publishable açar paylaşıla bilən açardır (RLS qaydaları onu məhdudlaşdırır).
  *
  * Supabase layihəsi: oiarsdlsfcrlanjfuwkh
- * Bucket: bdu-muraciet (private)
+ * Bucket: bdu-muraciet (private + RLS siyasətləri — supabase/schema.sql)
  */
+const ENV = (typeof globalThis !== 'undefined' && globalThis.__BDU_ENV__) || {};
+
+const DEFAULT_SUPABASE_URL = 'https://oiarsdlsfcrlanjfuwkh.supabase.co';
+const DEFAULT_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_nHj5g1qGo6YEL9OJeE_mkw_do-ZqctV';
+
 export const CONFIG = {
   site: {
     name: 'BDU Müraciət Sistemi',
     organization: 'Bakı Dövlət Universiteti',
     shortName: 'BDU Müraciət',
-    version: '2.0.0'
+    version: '3.0.0'
   },
 
   supabase: {
-    url: 'https://oiarsdlsfcrlanjfuwkh.supabase.co',
+    url: String(ENV.SUPABASE_URL || DEFAULT_SUPABASE_URL).replace(/\/+$/, ''),
+    publishableKey: String(
+      ENV.SUPABASE_PUBLISHABLE_KEY || ENV.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_PUBLISHABLE_KEY
+    ),
     bucket: 'bdu-muraciet',
     settingsPath: 'settings/app.json',
-    // Storage REST üçün açar (private bucket). Dəyişmək üçün Supabase
-    // Dashboard → Project Settings → API bölməsindən yeni açarı köçürün.
-    key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pYXJzZGxzZmNybGFuamZ1d2toIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NzY1MDQ4OCwiZXhwIjoyMTEzMjI2NDg4fQ.uZsw-B6aqIiG4cTIKNi4TRTNp6Yz9JuiCgYgGlH5MxE'
+    tables: {
+      profiles: 'profiles',
+      userAppeals: 'user_appeals'
+    },
+    /** Supabase Dashboard → SQL Editor üçün birbaşa keçid */
+    sqlEditorUrl: 'https://supabase.com/dashboard/project/oiarsdlsfcrlanjfuwkh/sql/new'
   },
 
-  /**
-   * İdarəetmə paneli girişi.
-   * 1) Yerli yoxlama: istifadəçi adı "torrent", şifrə "0618"
-   *    (açıq mətn deyil, SHA-256 heşləri saxlanılır).
-   * 2) Supabase Auth: "İstifadəçi adı" xanasına e-poçt yazılarsa
-   *    (məs. torrent@bsu.edu.az) giriş Supabase hesabı ilə yoxlanılır.
-   */
-  admin: {
-    usernameHash: 'cad4058f8c157d4d98682319b31129b4a48d3bd2d7a563149338370c0785c381',
-    passwordHash: '3d1d6f19aaabe37e908b01aabe9314e61efc9d3e3db37c2f45926f08c11d6cbe',
-    emailDomain: 'bsu.edu.az',
-    sessionTtlMs: 2 * 60 * 60 * 1000,
-    maxAttempts: 5,
-    lockoutMs: 30 * 1000
+  auth: {
+    /** Sessiya localStorage-da bu açarla saxlanılır (səhifə yenilənəndə qalır) */
+    storageKey: 'bdu-auth-token',
+    /** Şifrə bərpası / e-poçt təsdiqi linklərinin qayıtdığı ünvan */
+    redirectPath: '/',
+    minPasswordLength: 8
   },
 
   /**
@@ -71,8 +84,6 @@ export const CONFIG = {
   },
 
   storageKeys: {
-    adminSession: 'bdu_admin_session',
-    adminLock: 'bdu_admin_lock',
     draft: 'bdu_apply_draft',
     myAppeals: 'bdu_my_appeals',
     aiUrl: 'bdu_ai_url',
