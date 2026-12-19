@@ -80,6 +80,17 @@ Statik sayt **Supabase** ilə tam inteqrasiya olunub (publishable açar, supabas
 - **Cavabı e-poçtla göndərmə**: «Rəsmi cavab» yazarkən «Cavabı müraciətçinin e-poçtuna da göndər» qutusu (yalnız e-poçtu olan adlı müraciətlərdə). Göndərmə AI servisinin `POST /send-reply` endpoint-i ilə SMTP üzərindən aparılır
 - **Ayarlar**: AI servisinin ünvanı (yadda saxla + bağlantını yoxla), storage məlumatı, JSON/CSV ixrac
 
+## AI Yazı Köməkçisi və Admin AI (v3.3.0)
+
+- **AI Yazı Köməkçisi** — formanın «Mövzu» və «Məsələnin izahı» sahələrinin yanındakı **«AI ilə redaktə»** düyməsi ilə açılır (admin-in rəsmi cavab sahəsində də var).
+  - 7 əməliyyat: qrammatika, qısaltma, genişləndirmə, rəsmi üslub, xülasə, tərcümə (14 dil), fərdi istək.
+  - Nəticə ayrıca pəncərədə ilkin mətnlə yanaşı göstərilir, söz-söz fərqlər işarələnir.
+  - «Mətni tətbiq et» bir kliklə tətbiq edir; ilkin mətn təsdiq olmadan dəyişmir.
+- **İzləmə**: tab sırası dəyişdirildi — əvvəlcə **E-poçt ilə**, sonra **Kod ilə**.
+- **Admin → AI köməkçi**: ümumi AI hesabatı (mövzular, təcili, tövsiyələr), müraciətlər üzrə sual-cavab, fərdi müraciətin AI təhlili (xülasə, prioritet təklifi, cavab layihəsi — «Cavaba köçür» / «Prioriteti tətbiq et»), Gemini açarı və model ayarları (`settings/app.json`: `gemini_api_key`, `gemini_model`).
+- **Gemini inteqrasiyası**: `public/js/ai_writer.js` (API çağırışı, JSON sxemləri, diff) + `public/js/writer_ui.js` (modal interfeys). Brauzerdən birbaşa Gemini API-yə çağırış (`x-goog-api-key`), model: `gemini-3.5-flash-lite` (ehtiyat: `gemini-flash-lite-latest`).
+- Açar Supabase `settings/app.json` faylında saxlanılır (Admin → AI köməkçi → AI ayarları bölməsindən dəyişdirilir).
+
 ## Texnologiyalar
 - Təmiz HTML + CSS + JavaScript (ES modulları), build: `node scripts/build-env.mjs` (env → `public/js/env.js`)
 - Font Awesome 6 (CDN), Inter font (CDN), **supabase-js 2.x** (lokal `public/vendor/supabase.js`)

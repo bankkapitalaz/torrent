@@ -207,15 +207,25 @@
               <p class="field-error" id="f-category-error" role="alert"></p>
             </div>
 
-            <div class="field">
-              <label for="f-subject"><span data-i18n="apply.subject">Mövzu</span> <span class="req">*</span></label>
-              <input type="text" id="f-subject" name="subject" maxlength="120" autocomplete="off" data-i18n-placeholder="apply.subjectPh" placeholder="Məsələn: Dərs cədvəlində uyğunsuzluq" required aria-describedby="subject-counter f-subject-error">
+              <div class="field">
+                <div class="label-row">
+                  <label for="f-subject"><span data-i18n="apply.subject">Mövzu</span> <span class="req">*</span></label>
+                  <button type="button" class="btn btn-outline btn-sm ai-edit-btn" data-ai-edit="f-subject" data-ai-max="120" data-i18n-title="ai.btnTitle" title="Mətni AI ilə redaktə et">
+                    <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> <span data-i18n="ai.btn">AI ilə redaktə</span>
+                  </button>
+                </div>
+                <input type="text" id="f-subject" name="subject" maxlength="120" autocomplete="off" data-i18n-placeholder="apply.subjectPh" placeholder="Məsələn: Dərs cədvəlində uyğunsuzluq" required aria-describedby="subject-counter f-subject-error">
               <div class="field-meta"><span class="hint" data-i18n="apply.subjectHint">Qısa və aydın başlıq yazın.</span><span class="counter" id="subject-counter">0 / 120</span></div>
               <p class="field-error" id="f-subject-error" role="alert"></p>
             </div>
 
             <div class="field">
-              <label for="f-description"><span data-i18n="apply.desc">Məsələnin izahı</span> <span class="req">*</span></label>
+              <div class="label-row">
+                <label for="f-description"><span data-i18n="apply.desc">Məsələnin izahı</span> <span class="req">*</span></label>
+                <button type="button" class="btn btn-outline btn-sm ai-edit-btn" data-ai-edit="f-description" data-ai-max="5000" data-i18n-title="ai.btnTitle" title="Mətni AI ilə redaktə et">
+                  <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> <span data-i18n="ai.btn">AI ilə redaktə</span>
+                </button>
+              </div>
               <textarea id="f-description" name="description" rows="5" maxlength="5000" data-i18n-placeholder="apply.descPh" placeholder="Nə baş verib? Nə vaxt, harada? Hansı nəticəni gözləyirsiniz?" required aria-describedby="description-counter f-description-error"></textarea>
               <div class="field-meta"><span class="hint" data-i18n="apply.descHint">Ən azı 20 simvol.</span><span class="counter" id="description-counter">0 / 5000</span></div>
               <p class="field-error" id="f-description-error" role="alert"></p>
@@ -423,32 +433,15 @@
         </header>
 
         <div class="track-tabs" role="tablist" id="track-tabs" data-i18n-aria-label="track.tabsLabel" aria-label="İzləmə üsulu">
-          <button type="button" class="track-tab active" role="tab" aria-selected="true" aria-controls="track-panel-code" id="track-tab-code" data-track-tab="code">
-            <i class="fa-solid fa-key" aria-hidden="true"></i> <span data-i18n="track.tab.code">Kod ilə</span>
-          </button>
-          <button type="button" class="track-tab" role="tab" aria-selected="false" aria-controls="track-panel-email" id="track-tab-email" data-track-tab="email">
+          <button type="button" class="track-tab active" role="tab" aria-selected="true" aria-controls="track-panel-email" id="track-tab-email" data-track-tab="email">
             <i class="fa-solid fa-envelope" aria-hidden="true"></i> <span data-i18n="track.tab.email">E-poçt ilə</span>
           </button>
+          <button type="button" class="track-tab" role="tab" aria-selected="false" aria-controls="track-panel-code" id="track-tab-code" data-track-tab="code">
+            <i class="fa-solid fa-key" aria-hidden="true"></i> <span data-i18n="track.tab.code">Kod ilə</span>
+          </button>
         </div>
 
-        <div class="track-tab-panel" id="track-panel-code" role="tabpanel" aria-labelledby="track-tab-code">
-          <form id="track-form" class="form-card track-form" novalidate>
-            <div class="field">
-              <label for="track-code" data-i18n="track.code">Müraciət kodu</label>
-              <input type="text" id="track-code" name="code" data-i18n-placeholder="track.codePh" placeholder="BDU-2026-ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
-              <p class="hint" data-i18n="track.codeHint">Kodu müraciət göndərildikdə aldığınız ekranda görə bilərsiniz.</p>
-            </div>
-            <p class="field-error" id="track-error" role="alert"></p>
-            <div class="form-actions">
-              <button type="submit" class="btn btn-primary" id="track-submit">
-                <span class="btn-label"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> <span data-i18n="track.check">Yoxla</span></span>
-                <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> <span data-i18n="track.checking">Yüklənir…</span></span>
-              </button>
-            </div>
-          </form>
-        </div>
-
-        <div class="track-tab-panel" id="track-panel-email" role="tabpanel" aria-labelledby="track-tab-email" hidden>
+        <div class="track-tab-panel" id="track-panel-email" role="tabpanel" aria-labelledby="track-tab-email">
           <form id="track-email-form" class="form-card track-form" novalidate>
             <div class="field">
               <label for="track-email" data-i18n="track.email.label">E-poçt ünvanınız</label>
@@ -464,6 +457,23 @@
             </div>
           </form>
           <div class="email-results" id="track-email-results" aria-live="polite"></div>
+        </div>
+
+        <div class="track-tab-panel" id="track-panel-code" role="tabpanel" aria-labelledby="track-tab-code" hidden>
+          <form id="track-form" class="form-card track-form" novalidate>
+            <div class="field">
+              <label for="track-code" data-i18n="track.code">Müraciət kodu</label>
+              <input type="text" id="track-code" name="code" data-i18n-placeholder="track.codePh" placeholder="BDU-2026-ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+              <p class="hint" data-i18n="track.codeHint">Kodu müraciət göndərildikdə aldığınız ekranda görə bilərsiniz.</p>
+            </div>
+            <p class="field-error" id="track-error" role="alert"></p>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" id="track-submit">
+                <span class="btn-label"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> <span data-i18n="track.check">Yoxla</span></span>
+                <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> <span data-i18n="track.checking">Yüklənir…</span></span>
+              </button>
+            </div>
+          </form>
         </div>
 
         <section class="saved-appeals" id="saved-appeals" hidden aria-label="Bu cihazda saxlanan müraciətlər">

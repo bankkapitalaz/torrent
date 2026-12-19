@@ -117,10 +117,16 @@ try {
   await sleep(300);
   check('Təmiz URL: /track (hash yoxdur)', page.url().endsWith('/track'), page.url());
   await page.waitForSelector('#track-tabs');
+  const firstTab = (await page.locator('.track-tab').first().getAttribute('data-track-tab')) || '';
+  const emailVisibleFirst = await page.locator('#track-email').isVisible();
+  check('İzləmə: tab sırası — əvvəl e-poçt', firstTab === 'email' && emailVisibleFirst, `${firstTab} / ${emailVisibleFirst}`);
   await page.click('[data-track-tab="email"]');
   await sleep(200);
   const emailVisible = await page.locator('#track-email').isVisible();
   check('İzləmə: e-poçt tabı işləyir', emailVisible);
+  await page.click('[data-track-tab="code"]');
+  await sleep(200);
+  check('İzləmə: kod tabı açılır', await page.locator('#track-code').isVisible());
   await page.fill('#track-email', 'bad-email');
   await page.click('#track-email-submit');
   const emailErr = (await page.locator('#track-email-error').textContent()) || '';

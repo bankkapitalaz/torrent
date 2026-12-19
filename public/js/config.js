@@ -69,6 +69,17 @@ export const CONFIG = {
     healthTimeoutMs: 4000
   },
 
+  /**
+   * Gemini (AI Yazı Köməkçisi + Admin AI) konfiqurasiyası.
+   * Açar `env.js` (ENV.GEMINI_API_KEY) və ya Supabase `settings/app.json`
+   * (`gemini_api_key`) faylından götürülür. Prioritet: settings → env.js.
+   */
+  gemini: {
+    apiKey: String(ENV.GEMINI_API_KEY || ''),
+    model: String(ENV.GEMINI_MODEL || 'gemini-3.5-flash-lite'),
+    timeoutMs: 30000
+  },
+
   limits: {
     descriptionMin: 20,
     descriptionMax: 5000,

@@ -133,6 +133,11 @@ try {
   const savedCount = await page.locator('#saved-list .saved-item').count();
   check('İzləmə: cihazda saxlanan müraciətlər görünür', savedCount >= 1, `${savedCount}`);
 
+  // İzləmə: ilk tab artıq «E-poçt ilə»dir — kod tabına keçirik
+  const emailFirst = await page.locator('#track-email').isVisible();
+  check('İzləmə: əvvəlcə e-poçt tabı açıqdır', emailFirst);
+  await page.click('[data-track-tab="code"]');
+  await page.waitForSelector('#track-code:visible', { timeout: 5000 });
   await page.fill('#track-code', code);
   await page.click('#track-submit');
   await page.waitForSelector('#track-result:not([hidden])', { timeout: 20000 });

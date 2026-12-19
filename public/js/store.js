@@ -392,7 +392,7 @@ export async function getAttachmentUrl(path, expiresIn = 300) {
 /* Sayt parametrləri (settings/app.json)                               */
 /* ------------------------------------------------------------------ */
 
-const DEFAULT_SETTINGS = { ai_backend_url: '' };
+const DEFAULT_SETTINGS = { ai_backend_url: '', gemini_api_key: '', gemini_model: '' };
 
 function readCachedSettings() {
   try {
@@ -418,7 +418,10 @@ function writeCachedSettings(settings) {
 export async function getSettings({ force = false } = {}) {
   if (!force) {
     const cached = readCachedSettings();
-    if (cached && cached.ai_backend_url !== undefined) return { ...DEFAULT_SETTINGS, ...cached };
+    // Köhnə keşlərdə gemini sahələri olmaya bilər — o halda Supabase-dən yenidən oxunur
+    if (cached && cached.ai_backend_url !== undefined && cached.gemini_api_key !== undefined && cached.gemini_model !== undefined) {
+      return { ...DEFAULT_SETTINGS, ...cached };
+    }
   }
   try {
     const text = await downloadObjectText(CONFIG.supabase.settingsPath);
@@ -454,6 +457,28 @@ export function resolveAiBaseUrl(settings) {
   }
   const fromServer = settings?.ai_backend_url || '';
   return normalizeUrl(local || fromServer || CONFIG.ai.baseUrl);
+}
+
+/* ------------------------------------------------------------------ */
+/* Gemini (AI Yazı Köməkçisi + Admin AI) konfiqurasiyası               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Gemini konfiqurasiyasını qaytarır.
+ * Prioritet: Supabase `settings/app.json` (gemini_api_key / gemini_model) → `env.js` (ENV.GEMINI_API_KEY) → config.
+ * @returns {{ apiKey: string, model: string, timeoutMs: number }}
+ */
+export function resolveGeminiConfig(settings) {
+  const s = settings && typeof settings === 'object' ? settings : {};
+  const apiKey = String(s.gemini_api_key || CONFIG.gemini.apiKey || '').trim();
+  const model = String(s.gemini_model || CONFIG.gemini.model || '').trim();
+  return { apiKey, model, timeoutMs: CONFIG.gemini.timeoutMs || 30000 };
+}
+
+/** Parametrləri oxuyub Gemini konfiqurasiyasını qaytarır. */
+export async function getGeminiConfig({ force = false } = {}) {
+  const settings = await getSettings({ force });
+  return resolveGeminiConfig(settings);
 }
 
 /* ------------------------------------------------------------------ */

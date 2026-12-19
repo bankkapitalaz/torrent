@@ -22,11 +22,17 @@ import {
 } from './utils.js';
 import {
   getAllAppeals, getAppeal, saveAppeal, updateAppealStatus, appendToAppeal,
-  deleteAppeal, listAttachments, getAttachmentUrl
+  deleteAppeal, listAttachments, getAttachmentUrl,
+  getSettings, saveSettings, getGeminiConfig, resolveGeminiConfig
 } from './store.js';
+import {
+  analyzeAppeal, generateAppealsReport, answerAppealsQuestion, testGeminiConnection,
+  buildAppealsDatasetText, AiError
+} from './ai_writer.js';
+import { initAiWriter } from './writer_ui.js';
 import { $, $$, showToast, setLoading, openModal, closeModal } from './ui.js';
 import { initTheme } from './theme.js';
-import { t, applyTranslations, initLangSelect, onLangChange } from './i18n/index.js';
+import { t, applyTranslations, initLangSelect, onLangChange, getLang } from './i18n/index.js';
 
 /* ------------------------------------------------------------------ */
 /* Admin giriş məlumatları (SHA-256 heşləri)                           */
@@ -61,7 +67,19 @@ const state = {
   detailCode: null,
   detail: null,
   detailAttachments: [],
-  storageBlocked: false
+  storageBlocked: false,
+  ai: {
+    apiKey: '',
+    model: '',
+    report: null,
+    reportBusy: false,
+    reportScope: 'all',
+    qa: [],
+    qaBusy: false,
+    detailAnalysis: null,
+    detailBusy: false,
+    loaded: false
+  }
 };
 
 /** Bütün müraciətlərin keşi (sürətli açılış üçün — 5 dəqiqə) */
@@ -317,7 +335,8 @@ async function loadAllAppeals(opts = {}) {
 function viewTitle(view) {
   return {
     dashboard: t('admin.dashboard.title'),
-    appeals: t('admin.appeals.title')
+    appeals: t('admin.appeals.title'),
+    ai: t('admin.ai.title')
   }[view] || t('admin.dashboard.title');
 }
 
@@ -340,6 +359,7 @@ function setView(view) {
 function renderCurrentView() {
   if (state.view === 'dashboard') renderDashboard();
   if (state.view === 'appeals') renderAppeals();
+  if (state.view === 'ai') renderAiView();
 }
 
 /* ------------------------------------------------------------------ */
@@ -825,6 +845,10 @@ function openAppealDetail(code) {
   state.detailCode = code;
   state.detail = null;
   state.detailAttachments = [];
+  state.ai.detailAnalysis = null;
+  state.ai.detailBusy = false;
+  const aiErr = $('#d-ai-error');
+  if (aiErr) { aiErr.hidden = true; aiErr.textContent = ''; }
   const modal = $('#detail-modal');
   if (!modal) return;
   $('#detail-loading').hidden = false;
@@ -972,6 +996,8 @@ function renderDetail() {
     const isNote = replyType.value === 'note';
     if (emailRow) emailRow.hidden = isNote || !hasEmail;
   }
+
+  renderDetailAi();
 }
 
 function initDetailModal() {
@@ -983,6 +1009,24 @@ function initDetailModal() {
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !modal.hidden) closeModal('detail-modal');
+  });
+
+  // AI təhlili: düymə və nəticə blokundakı əməliyyatlar
+  $('#d-ai-run')?.addEventListener('click', runDetailAnalysis);
+
+  $('#d-ai-result')?.addEventListener('click', (e) => {
+    if (e.target.closest('#d-ai-apply-reply')) {
+      const r = state.ai.detailAnalysis;
+      const textarea = $('#d-reply-text');
+      if (!r || !r.suggested_reply || !textarea) return;
+      textarea.value = r.suggested_reply;
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      textarea.focus({ preventScroll: true });
+      showToast(t('admin.ai.detail.replyApplied'), 'success', 4000);
+      return;
+    }
+    const prioBtn = e.target.closest('[data-ai-priority]');
+    if (prioBtn) applyAiPriority(prioBtn.dataset.aiPriority);
   });
 
   // Cavab növü «Qeyd» olsa e-poçt seçimi gizlənir
@@ -1170,6 +1214,430 @@ function openMailCompose({ to, code, subject, text }) {
 /* Başlanğıc                                                           */
 /* ------------------------------------------------------------------ */
 
+
+/* ------------------------------------------------------------------ */
+/* AI köməkçi (Gemini)                                                 */
+/* ------------------------------------------------------------------ */
+
+/** Xəta kodunu lokalizə edilmiş mesaja çevirir */
+function aiErrorText(err) {
+  const code = err && err.code ? String(err.code) : 'GENERIC';
+  const map = {
+    NO_KEY: 'ai.err.NO_KEY',
+    AUTH: 'ai.err.AUTH',
+    QUOTA: 'ai.err.QUOTA',
+    TIMEOUT: 'ai.err.TIMEOUT',
+    NETWORK: 'ai.err.NETWORK',
+    MODEL: 'ai.err.MODEL',
+    SAFETY: 'ai.err.SAFETY',
+    EMPTY: 'ai.err.EMPTY',
+    NO_INSTRUCTION: 'ai.err.NO_INSTRUCTION',
+    TOO_LONG: 'ai.err.TOO_LONG'
+  };
+  return t(map[code] || 'ai.err.GENERIC');
+}
+
+/** Müraciəti AI üçün oxunaqlı formata çevirir (adlar cari dildə) */
+function appealForAi(a) {
+  const cat = getCategory(a.category);
+  return {
+    ...a,
+    categoryLabel: cat.label,
+    statusLabel: getStatusLabel(a.status || 'new'),
+    priorityLabel: getPriorityLabel(a.priority || 'normal'),
+    directionLabel: localizeUnit(a.direction || cat.unitCanonical || ''),
+    facultyLabel: a.faculty ? localizeFaculty(a.faculty) : '',
+    levelLabel: a.study_level ? getLevelLabel(a.study_level) : ''
+  };
+}
+
+/** AI-ə verilən müraciət seçməsi (ən yenilər, maks. 25) */
+function aiAppealSample(list) {
+  return sortAppeals(list || [], 'newest').slice(0, 25).map(appealForAi);
+}
+
+/** Müraciətlər üzrə qısa statistika mətni (AI sual-cavabı üçün) */
+function buildAiStatsText() {
+  const stats = computeStats(state.appeals);
+  const catLines = Object.entries(stats.byCategory || {})
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([id, n]) => `- ${getCategory(id).label}: ${n}`)
+    .join('\n');
+  const statusLines = STATUS_ORDER
+    .map((st) => `- ${getStatusLabel(st)}: ${stats.byStatus[st] || 0}`)
+    .join('\n');
+  return [
+    `Ümumi müraciət: ${stats.total}`,
+    `Anonim: ${stats.anonymous}, adlı: ${stats.named}`,
+    `Son 7 gün: ${stats.last7}, son 30 gün: ${stats.last30}`,
+    `Həll olunma faizi: ${stats.resolvedRate}%`,
+    `Orta cavab müddəti (saat): ${stats.avgResponseHours === null ? '—' : stats.avgResponseHours}`,
+    'Statuslar üzrə:',
+    statusLines,
+    'Kateqoriyalar üzrə:',
+    catLines || '- —'
+  ].join('\n');
+}
+
+/** Gemini konfiqurasiyasını Supabase parametrlərindən oxuyur */
+async function loadAiSettings() {
+  let cfg;
+  try {
+    const settings = await getSettings();
+    cfg = resolveGeminiConfig(settings);
+  } catch {
+    cfg = resolveGeminiConfig(null);
+  }
+  state.ai.apiKey = cfg.apiKey || '';
+  state.ai.model = cfg.model || '';
+  state.ai.loaded = true;
+  const keyInput = $('#ai-cfg-key');
+  const modelInput = $('#ai-cfg-model');
+  if (keyInput) keyInput.value = state.ai.apiKey;
+  if (modelInput) modelInput.value = state.ai.model;
+  const banner = $('#ai-nokey-banner');
+  if (banner) banner.hidden = Boolean(state.ai.apiKey);
+}
+
+function renderAiReport() {
+  const box = $('#ai-report-result');
+  if (!box) return;
+  const r = state.ai.report;
+  if (!r) {
+    box.innerHTML = `<p class="muted small">${escapeHtml(t('admin.ai.report.empty'))}</p>`;
+    return;
+  }
+  const ul = (items) => {
+    const arr = Array.isArray(items) ? items.filter(Boolean) : [];
+    if (!arr.length) return `<p class="muted small">${escapeHtml(t('common.dash'))}</p>`;
+    return `<ul class="ai-list">${arr.map((x) => `<li>${escapeHtml(x)}</li>`).join('')}</ul>`;
+  };
+  box.innerHTML = `
+    <div class="ai-block">
+      <h4><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${escapeHtml(t('admin.ai.report.overview'))}</h4>
+      <p class="ai-pre">${escapeHtml(r.overview || '—')}</p>
+    </div>
+    <div class="ai-block">
+      <h4><i class="fa-solid fa-layer-group" aria-hidden="true"></i> ${escapeHtml(t('admin.ai.report.themes'))}</h4>
+      ${ul(r.themes)}
+    </div>
+    <div class="ai-block">
+      <h4><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${escapeHtml(t('admin.ai.report.urgent'))}</h4>
+      ${ul(r.urgent)}
+    </div>
+    <div class="ai-block">
+      <h4><i class="fa-solid fa-lightbulb" aria-hidden="true"></i> ${escapeHtml(t('admin.ai.report.recommendations'))}</h4>
+      ${ul(r.recommendations)}
+    </div>
+    ${r.model ? `<p class="muted small ai-meta">${escapeHtml(r.model)}</p>` : ''}
+  `;
+}
+
+function renderAiQa() {
+  const box = $('#ai-qa-messages');
+  if (!box) return;
+  if (!state.ai.qa.length) {
+    box.innerHTML = `<p class="muted small">${escapeHtml(t('admin.ai.qa.empty'))}</p>`;
+    return;
+  }
+  box.innerHTML = state.ai.qa.map((m) => `
+    <div class="ai-qa-msg ai-qa-${m.role === 'user' ? 'user' : 'bot'}">
+      <span class="ai-qa-role"><i class="fa-solid ${m.role === 'user' ? 'fa-user' : 'fa-robot'}" aria-hidden="true"></i></span>
+      <div class="ai-qa-bubble">${escapeHtml(m.text)}</div>
+    </div>
+  `).join('');
+  box.scrollTop = box.scrollHeight;
+}
+
+function renderAiView() {
+  const banner = $('#ai-nokey-banner');
+  if (banner) banner.hidden = Boolean(state.ai.apiKey);
+  const scopeSel = $('#ai-report-scope');
+  if (scopeSel) {
+    const filteredOpt = scopeSel.querySelector('option[value="filtered"]');
+    if (filteredOpt) filteredOpt.textContent = t('admin.ai.report.scopeFiltered', { n: getFiltered().length });
+    state.ai.reportScope = scopeSel.value || 'all';
+  }
+  $$('#ai-qa-suggest [data-ai-qa-suggest]').forEach((b) => {
+    b.textContent = t(b.dataset.aiQaSuggestion);
+  });
+  renderAiReport();
+  renderAiQa();
+}
+
+async function runAiReport() {
+  if (state.ai.reportBusy) return;
+  const btn = $('#ai-report-run');
+  const errBox = $('#ai-report-error');
+  if (errBox) { errBox.hidden = true; errBox.textContent = ''; }
+  if (!state.ai.apiKey) {
+    showToast(t('ai.err.NO_KEY'), 'error');
+    $('#admin-ai-settings')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  const scope = $('#ai-report-scope')?.value || 'all';
+  const list = scope === 'filtered' ? getFiltered() : state.appeals;
+  if (!list.length) {
+    showToast(t('admin.ai.report.noAppeals'), 'error');
+    return;
+  }
+  const totalCount = list.length;
+  const sample = aiAppealSample(list);
+
+  state.ai.reportBusy = true;
+  setLoading(btn, true);
+  try {
+    const res = await generateAppealsReport(sample, {
+      apiKey: state.ai.apiKey,
+      model: state.ai.model,
+      lang: getLang(),
+      totalCount
+    });
+    state.ai.report = res;
+    renderAiReport();
+    showToast(t('admin.ai.report.generated'), 'success');
+  } catch (err) {
+    if (errBox) { errBox.textContent = aiErrorText(err); errBox.hidden = false; }
+  } finally {
+    state.ai.reportBusy = false;
+    setLoading(btn, false);
+  }
+}
+
+async function runAiQa(question) {
+  const q = String(question || '').trim();
+  if (!q || state.ai.qaBusy) return;
+  const errBox = $('#ai-qa-error');
+  if (errBox) { errBox.hidden = true; errBox.textContent = ''; }
+  if (!state.ai.apiKey) {
+    showToast(t('ai.err.NO_KEY'), 'error');
+    return;
+  }
+  if (!state.appeals.length) {
+    showToast(t('admin.ai.report.noAppeals'), 'error');
+    return;
+  }
+
+  const previous = state.ai.qa.slice();
+  const history = [];
+  for (let i = 0; i + 1 < previous.length; i += 2) {
+    if (previous[i].role === 'user' && previous[i + 1].role === 'bot') {
+      history.push({ q: previous[i].text, a: previous[i + 1].text });
+    }
+  }
+
+  state.ai.qa.push({ role: 'user', text: q });
+  renderAiQa();
+
+  const btn = $('#ai-qa-send');
+  state.ai.qaBusy = true;
+  setLoading(btn, true);
+  try {
+    const res = await answerAppealsQuestion({
+      question: q,
+      appeals: aiAppealSample(state.appeals),
+      statsText: buildAiStatsText(),
+      history,
+      apiKey: state.ai.apiKey,
+      model: state.ai.model,
+      lang: getLang()
+    });
+    state.ai.qa.push({ role: 'bot', text: res.text });
+    renderAiQa();
+  } catch (err) {
+    if (errBox) { errBox.textContent = `${t('admin.ai.qa.error')} ${aiErrorText(err)}`.trim(); errBox.hidden = false; }
+    state.ai.qa.push({ role: 'bot', text: t('admin.ai.qa.error') });
+    renderAiQa();
+  } finally {
+    state.ai.qaBusy = false;
+    setLoading(btn, false);
+  }
+}
+
+async function saveAiConfig(e) {
+  e?.preventDefault?.();
+  const btn = $('#ai-cfg-save');
+  const status = $('#ai-cfg-status');
+  const key = ($('#ai-cfg-key')?.value || '').trim();
+  const model = ($('#ai-cfg-model')?.value || '').trim();
+  setLoading(btn, true);
+  try {
+    await saveSettings({ gemini_api_key: key, gemini_model: model });
+    state.ai.apiKey = key;
+    state.ai.model = model || CONFIG.gemini.model;
+    const banner = $('#ai-nokey-banner');
+    if (banner) banner.hidden = Boolean(key);
+    if (status) status.textContent = t('admin.ai.cfg.saved');
+    showToast(t('admin.ai.cfg.saved'), 'success');
+    renderAiView();
+  } catch (err) {
+    if (status) status.textContent = t('admin.ai.cfg.testFail', { msg: err?.message || '' });
+    showToast(err?.message || t('admin.ai.detail.error'), 'error');
+  } finally {
+    setLoading(btn, false);
+  }
+}
+
+async function testAiConfig() {
+  const btn = $('#ai-cfg-test');
+  const status = $('#ai-cfg-status');
+  const key = ($('#ai-cfg-key')?.value || '').trim();
+  const model = ($('#ai-cfg-model')?.value || '').trim();
+  if (!key) {
+    if (status) status.textContent = t('ai.err.NO_KEY');
+    return;
+  }
+  setLoading(btn, true);
+  if (status) status.textContent = t('admin.ai.cfg.testing');
+  try {
+    const res = await testGeminiConnection({ apiKey: key, model });
+    if (status) status.textContent = t('admin.ai.cfg.testOk', { model: res.model, ms: res.ms });
+  } catch (err) {
+    if (status) status.textContent = t('admin.ai.cfg.testFail', { msg: aiErrorText(err) });
+  } finally {
+    setLoading(btn, false);
+  }
+}
+
+let aiPanelReady = false;
+
+function initAiPanel() {
+  if (aiPanelReady) return;
+  aiPanelReady = true;
+
+  loadAiSettings().then(() => renderAiView());
+
+  $('#ai-report-run')?.addEventListener('click', runAiReport);
+  $('#ai-report-scope')?.addEventListener('change', () => renderAiView());
+
+  $('#ai-qa-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('#ai-qa-input');
+    const q = (input?.value || '').trim();
+    if (!q) return;
+    input.value = '';
+    runAiQa(q);
+  });
+
+  $('#ai-qa-suggest')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-ai-qa-suggest]');
+    if (btn) runAiQa(t(btn.dataset.aiQaSuggestion));
+  });
+
+  $('#ai-qa-clear')?.addEventListener('click', () => {
+    state.ai.qa = [];
+    const errBox = $('#ai-qa-error');
+    if (errBox) { errBox.hidden = true; errBox.textContent = ''; }
+    renderAiQa();
+  });
+
+  $('#ai-cfg-form')?.addEventListener('submit', saveAiConfig);
+  $('#ai-cfg-test')?.addEventListener('click', testAiConfig);
+  $('#ai-cfg-toggle-key')?.addEventListener('click', () => {
+    const input = $('#ai-cfg-key');
+    if (!input) return;
+    input.type = input.type === 'password' ? 'text' : 'password';
+  });
+}
+
+/* ---------- Detal modalı: fərdi müraciətin AI təhlili ---------- */
+
+function renderDetailAi() {
+  const box = $('#d-ai-result');
+  if (!box) return;
+  const r = state.ai.detailAnalysis;
+  if (!r) {
+    box.innerHTML = `<p class="muted small">${escapeHtml(t('admin.ai.detail.empty'))}</p>`;
+    return;
+  }
+  const prio = ['normal', 'high', 'critical'].includes(r.priority) ? r.priority : 'normal';
+  const points = Array.isArray(r.key_points) ? r.key_points.filter(Boolean) : [];
+  box.innerHTML = `
+    <div class="ai-block">
+      <h4><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ${escapeHtml(t('admin.ai.detail.summary'))}</h4>
+      <p class="ai-pre">${escapeHtml(r.summary || '—')}</p>
+    </div>
+    <div class="ai-block">
+      <h4><i class="fa-solid fa-flag" aria-hidden="true"></i> ${escapeHtml(t('admin.ai.detail.priority'))}</h4>
+      <div class="ai-flex">
+        <span class="pill pill-priority-${escapeHtml(prio)}">${escapeHtml(getPriorityLabel(prio))}</span>
+        <button type="button" class="btn btn-outline btn-sm" data-ai-priority="${escapeHtml(prio)}">
+          <i class="fa-solid fa-check" aria-hidden="true"></i> ${escapeHtml(t('admin.ai.detail.applyPriority'))}
+        </button>
+      </div>
+      ${r.priority_reason ? `<p class="muted small">${escapeHtml(r.priority_reason)}</p>` : ''}
+    </div>
+    ${points.length ? `
+      <div class="ai-block">
+        <h4><i class="fa-solid fa-list-ul" aria-hidden="true"></i> ${escapeHtml(t('admin.ai.detail.keyPoints'))}</h4>
+        <ul class="ai-list">${points.map((x) => `<li>${escapeHtml(x)}</li>`).join('')}</ul>
+      </div>` : ''}
+    <div class="ai-block">
+      <h4><i class="fa-solid fa-reply" aria-hidden="true"></i> ${escapeHtml(t('admin.ai.detail.suggestedReply'))}</h4>
+      ${r.suggested_reply
+        ? `<div class="ai-suggest-reply ai-pre">${escapeHtml(r.suggested_reply)}</div>
+           <button type="button" class="btn btn-outline btn-sm" id="d-ai-apply-reply">
+             <i class="fa-solid fa-arrow-down" aria-hidden="true"></i> ${escapeHtml(t('admin.ai.detail.applyReply'))}
+           </button>`
+        : `<p class="muted small">${escapeHtml(t('admin.ai.detail.noReply'))}</p>`}
+    </div>
+  `;
+}
+
+async function runDetailAnalysis() {
+  const a = state.detail;
+  if (!a || state.ai.detailBusy) return;
+  const errBox = $('#d-ai-error');
+  if (errBox) { errBox.hidden = true; errBox.textContent = ''; }
+  if (!state.ai.apiKey) {
+    if (errBox) { errBox.textContent = t('ai.err.NO_KEY'); errBox.hidden = false; }
+    return;
+  }
+  const btn = $('#d-ai-run');
+  state.ai.detailBusy = true;
+  setLoading(btn, true);
+  try {
+    const res = await analyzeAppeal(appealForAi(a), {
+      apiKey: state.ai.apiKey,
+      model: state.ai.model,
+      lang: getLang()
+    });
+    state.ai.detailAnalysis = res;
+    renderDetailAi();
+  } catch (err) {
+    if (errBox) { errBox.textContent = `${t('admin.ai.detail.error')} ${aiErrorText(err)}`.trim(); errBox.hidden = false; }
+  } finally {
+    state.ai.detailBusy = false;
+    setLoading(btn, false);
+  }
+}
+
+async function applyAiPriority(priority) {
+  const a = state.detail;
+  if (!a || !['normal', 'high', 'critical'].includes(priority)) return;
+  try {
+    const fresh = await getAppeal(a.code);
+    if (!fresh) throw new Error(t('admin.detail.notFound'));
+    fresh.priority = priority;
+    fresh.history = Array.isArray(fresh.history) ? fresh.history : [];
+    fresh.history.push({
+      id: `h-${Date.now().toString(36)}`,
+      at: new Date().toISOString(),
+      type: 'note',
+      text: `AI təhlili: prioritet «${getPriorityLabel(priority)}» olaraq təyin edildi.`,
+      by: 'admin'
+    });
+    const saved = await saveAppeal(fresh);
+    state.detail = saved;
+    replaceInList(saved);
+    renderDetail();
+    showToast(t('admin.ai.detail.priorityApplied', { p: getPriorityLabel(priority) }), 'success');
+  } catch (err) {
+    showToast(err?.message || t('admin.detail.saveFailed'), 'error');
+  }
+}
+
 let adminUiReady = false;
 
 function initAdminUI() {
@@ -1183,6 +1651,8 @@ function initAdminUI() {
 
   initAppealsControls();
   initDetailModal();
+  initAiWriter();
+  initAiPanel();
 
   setView('dashboard');
 }

@@ -33,12 +33,13 @@ import {
   t, applyTranslations, initLangSelect, onLangChange, getLang
 } from './i18n/index.js';
 import { initChatWindow } from './chat_position.js';
+import { initAiWriter } from './writer_ui.js';
 
 const state = {
   route: 'home',
   apply: { step: 1, files: [], submitting: false, lastResult: null },
   track: {
-    tab: 'code', code: '', appeal: null, attachments: [],
+    tab: 'email', code: '', appeal: null, attachments: [],
     open: false, busy: false, emailQuery: '', emailResults: []
   },
   chat: { open: false, busy: false, messages: [], aiUrl: '', aiOnline: null, escHandled: false }
@@ -138,9 +139,13 @@ function renderRoute() {
     if (params && params.get('code')) {
       const codeInput = $('#track-code');
       if (codeInput) codeInput.value = params.get('code');
+      setTrackTab('code');
+    } else {
+      setTrackTab(state.track.tab || 'email');
     }
     renderSavedAppeals();
-    $('#track-code')?.focus({ preventScroll: true });
+    const focusTarget = state.track.tab === 'code' ? $('#track-code') : $('#track-email');
+    focusTarget?.focus({ preventScroll: true });
   }
   if (route === 'apply') {
     if (state.apply.step === 1) $('#f-category')?.focus({ preventScroll: true });
@@ -759,7 +764,7 @@ function resetApply() {
 /* ------------------------------------------------------------------ */
 
 function setTrackTab(tab) {
-  const isEmail = tab === 'email';
+  const isEmail = tab !== 'code';
   state.track.tab = isEmail ? 'email' : 'code';
   $$('.track-tab').forEach((btn) => {
     const active = btn.dataset.trackTab === state.track.tab;
@@ -1511,6 +1516,7 @@ function init() {
   initApplyForm();
   initTrack();
   initChatbot();
+  initAiWriter();
   initCopyButtons();
   initAttachmentLinks();
   initFooterYear();

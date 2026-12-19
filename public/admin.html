@@ -71,6 +71,9 @@
         <button type="button" data-admin-nav="appeals" data-i18n-title="admin.nav.appeals" title="Müraciətlər">
           <i class="fa-solid fa-inbox" aria-hidden="true"></i><span class="label" data-i18n="admin.nav.appeals">Müraciətlər</span>
         </button>
+        <button type="button" data-admin-nav="ai" data-i18n-title="admin.nav.ai" title="AI köməkçi">
+          <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span class="label" data-i18n="admin.nav.ai">AI köməkçi</span>
+        </button>
       </nav>
 
       <div class="lang-switch lang-switch--side" id="admin-lang-select" data-lang-select></div>
@@ -244,6 +247,95 @@
           <div class="pagination" id="appeals-pagination"></div>
         </section>
 
+        <section data-admin-view="ai" aria-label="AI köməkçi" hidden>
+          <p class="muted" data-i18n="admin.ai.sub">Müraciətləri süni intellekt ilə təhlil edin: ümumi hesabat, sual-cavab və fərdi müraciət analizi.</p>
+
+          <div class="notice notice-warning" id="ai-nokey-banner" hidden>
+            <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+            <p data-i18n="admin.ai.noKey">Gemini API açarı təyin olunmayıb. Aşağıdakı «AI ayarları» bölməsindən açarı əlavə edin.</p>
+          </div>
+
+          <div class="admin-grid admin-ai-grid">
+            <section class="card admin-ai-card">
+              <h3><i class="fa-solid fa-chart-pie" aria-hidden="true"></i> <span data-i18n="admin.ai.report.title">Ümumi AI hesabatı</span></h3>
+              <p class="muted small" data-i18n="admin.ai.report.desc">Seçilmiş müraciətlər toplusu üzrə ümumi vəziyyət, əsas mövzular, təcili diqqət tələb edənlər və tövsiyələr.</p>
+
+              <div class="admin-ai-controls">
+                <div class="field">
+                  <label for="ai-report-scope" data-i18n="admin.ai.report.scope">Əhatə</label>
+                  <select id="ai-report-scope">
+                    <option value="all" data-i18n="admin.ai.report.scopeAll">Bütün müraciətlər</option>
+                    <option value="filtered" data-i18n="admin.ai.report.scopeFiltered">Aktiv filtrlərə uyğun</option>
+                  </select>
+                </div>
+                <button type="button" class="btn btn-primary" id="ai-report-run">
+                  <span class="btn-label"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> <span data-i18n="admin.ai.report.run">Hesabat yarat</span></span>
+                  <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> <span data-i18n="admin.ai.report.running">Təhlil olunur…</span></span>
+                </button>
+              </div>
+
+              <div class="admin-ai-error" id="ai-report-error" role="alert" hidden></div>
+              <div class="admin-ai-report" id="ai-report-result" aria-live="polite">
+                <p class="muted small" data-i18n="admin.ai.report.empty">Hələ hesabat yoxdur. «Hesabat yarat» düyməsini basın.</p>
+              </div>
+            </section>
+
+            <section class="card admin-ai-card">
+              <h3><i class="fa-solid fa-circle-question" aria-hidden="true"></i> <span data-i18n="admin.ai.qa.title">Müraciətlər üzrə sual-cavab</span></h3>
+              <p class="muted small" data-i18n="admin.ai.qa.desc">Müraciətlər və statistika əsasında AI-dən soruşun.</p>
+
+              <div class="admin-ai-chat" id="ai-qa-messages" role="log" aria-live="polite"></div>
+
+              <div class="admin-ai-suggest" id="ai-qa-suggest">
+                <button type="button" class="chip-btn" data-ai-qa-suggest="admin.ai.qa.suggest.0"></button>
+                <button type="button" class="chip-btn" data-ai-qa-suggest="admin.ai.qa.suggest.1"></button>
+                <button type="button" class="chip-btn" data-ai-qa-suggest="admin.ai.qa.suggest.2"></button>
+                <button type="button" class="chip-btn" data-ai-qa-suggest="admin.ai.qa.suggest.3"></button>
+              </div>
+
+              <form class="admin-ai-qa-form" id="ai-qa-form" autocomplete="off">
+                <label for="ai-qa-input" class="sr-only">Sual</label>
+                <input type="text" id="ai-qa-input" maxlength="500" data-i18n-placeholder="admin.ai.qa.ph" placeholder="Məsələn: son 7 gündə hansı kateqoriyada müraciət çoxdur?">
+                <button type="submit" class="btn btn-primary" id="ai-qa-send">
+                  <span class="btn-label"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> <span data-i18n="admin.ai.qa.ask">Sor</span></span>
+                  <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> <span data-i18n="admin.ai.qa.thinking">Düşünür…</span></span>
+                </button>
+              </form>
+              <div class="admin-ai-error" id="ai-qa-error" role="alert" hidden></div>
+              <button type="button" class="btn-link" id="ai-qa-clear"><i class="fa-solid fa-eraser" aria-hidden="true"></i> <span data-i18n="admin.ai.qa.clear">Söhbəti təmizlə</span></button>
+            </section>
+          </div>
+
+          <section class="card admin-ai-card admin-ai-settings" id="admin-ai-settings">
+            <h3><i class="fa-solid fa-key" aria-hidden="true"></i> <span data-i18n="admin.ai.cfg.title">AI ayarları (Gemini)</span></h3>
+            <p class="muted small" data-i18n="admin.ai.cfg.desc">Açar Supabase settings/app.json faylında saxlanılır və bütün cihazlarda istifadə olunur.</p>
+            <form id="ai-cfg-form" novalidate autocomplete="off">
+              <div class="field">
+                <label for="ai-cfg-key" data-i18n="admin.ai.cfg.key">Gemini API açarı</label>
+                <div class="input-with-btn">
+                  <input type="password" id="ai-cfg-key" autocomplete="new-password" spellcheck="false" data-i18n-placeholder="admin.ai.cfg.keyPh" placeholder="AIza…">
+                  <button type="button" class="btn btn-outline" id="ai-cfg-toggle-key" aria-label="Açarı göstər" title="Açarı göstər"><i class="fa-regular fa-eye" aria-hidden="true"></i></button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="ai-cfg-model" data-i18n="admin.ai.cfg.model">Model</label>
+                <input type="text" id="ai-cfg-model" placeholder="gemini-3.5-flash-lite" spellcheck="false">
+              </div>
+              <div class="admin-ai-cfg-actions">
+                <button type="submit" class="btn btn-primary" id="ai-cfg-save">
+                  <span class="btn-label"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> <span data-i18n="admin.ai.cfg.save">Yadda saxla</span></span>
+                  <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> <span data-i18n="common.loading">Yüklənir…</span></span>
+                </button>
+                <button type="button" class="btn btn-outline" id="ai-cfg-test">
+                  <span class="btn-label"><i class="fa-solid fa-plug-circle-check" aria-hidden="true"></i> <span data-i18n="admin.ai.cfg.test">Bağlantını yoxla</span></span>
+                  <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> <span data-i18n="admin.ai.cfg.testing">Yoxlanılır…</span></span>
+                </button>
+              </div>
+              <p class="admin-ai-cfg-status" id="ai-cfg-status" role="status" aria-live="polite"></p>
+            </form>
+          </section>
+        </section>
+
       </div>
     </div>
   </div>
@@ -311,6 +403,20 @@
               </section>
 
               <section class="card" style="box-shadow:none;margin-top:14px">
+                <div class="ai-card-head">
+                  <h3><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> <span data-i18n="admin.ai.detail.title">AI təhlili</span></h3>
+                  <button type="button" class="btn btn-outline btn-sm" id="d-ai-run">
+                    <span class="btn-label"><i class="fa-solid fa-robot" aria-hidden="true"></i> <span data-i18n="admin.ai.detail.btn">AI təhlil</span></span>
+                    <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> <span data-i18n="admin.ai.detail.running">AI təhlil edir…</span></span>
+                  </button>
+                </div>
+                <div class="admin-ai-error" id="d-ai-error" role="alert" hidden></div>
+                <div class="admin-ai-detail" id="d-ai-result" aria-live="polite">
+                  <p class="muted small" data-i18n="admin.ai.detail.empty">Hələ təhlil yoxdur. «AI təhlil» düyməsini basın.</p>
+                </div>
+              </section>
+
+              <section class="card" style="box-shadow:none;margin-top:14px">
                 <h3><i class="fa-solid fa-reply" aria-hidden="true"></i> <span data-i18n="admin.detail.replyTitle">Cavab / qeyd yaz</span></h3>
                 <form id="d-reply-form" class="reply-form">
                   <div class="field">
@@ -321,7 +427,12 @@
                     </select>
                   </div>
                   <div class="field">
-                    <label for="d-reply-text" class="sr-only">Mətn</label>
+                    <div class="label-row">
+                      <label for="d-reply-text" class="sr-only">Mətn</label>
+                      <button type="button" class="btn btn-outline btn-sm ai-edit-btn" data-ai-edit="d-reply-text" data-ai-max="4000" data-i18n-title="ai.btnTitle" title="Mətni AI ilə redaktə et">
+                        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> <span data-i18n="ai.btn">AI ilə redaktə</span>
+                      </button>
+                    </div>
                     <textarea id="d-reply-text" rows="4" maxlength="4000" data-i18n-placeholder="admin.detail.replyPh" placeholder="Cavab və ya qeyd mətnini yazın…" required></textarea>
                   </div>
                   <div class="flex">
