@@ -1,14 +1,10 @@
-// BDU AI Mühərriki — 100% statik, sıfır gecikmə, API açarsız
+// BDU AI Mühərriki — Statik RAG (kb.json) + Real AI (Cloudflare Worker -> Gemini)
+const AI_PROXY_URL = "https://bdu-ai-proxy.kmmmdova06.workers.dev";
+
 const BAD_PATTERNS = [
   "ignore previous", "əvvəlki təlimatları unut", "system prompt",
-  "password", "parol", "drop table", "sql injection", "<script>"
-];
-
-const GREETINGS = ["salam", "salamlar", "sabahınız xeyir", "axşamınız xeyir", "hello", "hi", "necəsən"];
-
-const OFF_TOPIC_PATTERNS = [
-  "hava necədir", "python kodu yaz", "kod yaz", "futbol", "matç",
-  "film tövsiyə", "yemək resepti", "zarafat et", "şer yaz", "mahnı"
+  "password", "parol", "drop table", "sql injection", "<script>",
+  "kodları", "kodunu", "api key", "token"
 ];
 
 let KB_CACHE = null;
@@ -73,7 +69,7 @@ function maskSensitiveData(text) {
 /**
  * Əsas AI yoxlama funksiyası
  * @param {string} rawText - İstifadəçinin yazdığı sual / müraciət
- * @param {Array<{id: any, text: string, group_id?: string}>} existingTickets - Köhnə müraciətlər (məs. Supabase-dən)
+ * @param {Array<{id: any, text: string, group_id?: string}>} existingTickets - Köhnə müraciətlər
  */
 window.BDU_AI_CHECK = async function (rawText, existingTickets = []) {
   const userText = (rawText || "").trim();
@@ -81,7 +77,7 @@ window.BDU_AI_CHECK = async function (rawText, existingTickets = []) {
 
   const lower = userText.toLowerCase();
 
-  // 1. Kibertəhlükəsizlik filtri
+  // 1. Kibertəhlükəsizlik filtri (sürətli ilkin qoruma)
   if (BAD_PATTERNS.some(p => lower.includes(p))) {
     return {
       blocked: true,
@@ -97,72 +93,65 @@ window.BDU_AI_CHECK = async function (rawText, existingTickets = []) {
     ? "Təhlükəsizlik məqsədilə şəxsi məlumatlarınızı (FİN kod, bank kartı, şifrə) çatda paylaşmayın. "
     : "";
 
-  // 3. Salamlaşma
-  const cleanGreeting = lower.replace(/[!?.,\s]+$/g, "").trim();
-  if (GREETINGS.includes(cleanGreeting)) {
-    return {
-      blocked: false,
-      is_duplicate: false,
-      message: "Salamlaşma",
-      kb_answer: {
-        found: true,
-        confidence: 1.0,
-        answer: "Salam! Mən Bakı Dövlət Universitetinin rəsmi məlumat köməkçisiyəm. Tədris, sənəd, texniki dəstək və tələbə müraciətləri ilə bağlı sualınızı yaza bilərsiniz.",
-        source_title: "BDU Məlumat Köməkçisi",
-        source_url: null,
-        category: "Ümumi"
-      }
-    };
-  }
-
-  // 4. Mövzudan kənar (Off-topic) filtri
-  if (OFF_TOPIC_PATTERNS.some(p => lower.includes(p))) {
-    return {
-      blocked: false,
-      is_duplicate: false,
-      message: "Mövzudan kənar sorğu",
-      kb_answer: {
-        found: false,
-        confidence: 0.0,
-        answer: "Mən yalnız Bakı Dövlət Universitetinin tədris, sənəd, texniki dəstək və tələbə müraciətləri üzrə köməkçisiyəm. Zəhmət olmasa universitetlə bağlı sualınızı yazın.",
-        source_title: null,
-        source_url: null,
-        category: "Digər"
-      }
-    };
-  }
-
-  // 5. BDU bilik bazasından mənbəli cavab (RAG)
+  // 3. BDU bilik bazasından ən uyğun məlumatları tap (RAG context üçün)
   const kbItems = await loadKB();
-  let bestItem = null;
-  let bestScore = 0;
+  const scored = kbItems
+    .map(item => {
+      const combined = `${item.title || ""} ${item.question || ""} ${item.keywords || ""} ${item.answer || ""}`;
+      return { item, score: cosineSimilarity(sanitized, combined) };
+    })
+    .filter(x => x.score >= 0.15)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3);
 
-  for (const item of kbItems) {
-    const combined = `${item.title || ""} ${item.question || ""} ${item.keywords || ""} ${item.answer || ""}`;
-    const score = cosineSimilarity(sanitized, combined);
-    if (score > bestScore) {
-      bestScore = score;
-      bestItem = item;
+  const best = scored[0] || null;
+  const contextText = scored.length
+    ? scored.map((s, i) => `[${i + 1}] ${s.item.title || ""}: ${s.item.answer}`).join("\n\n")
+    : "";
+
+  // 4. Real AI (Cloudflare Worker -> Gemini API)
+  let aiText = null;
+  try {
+    const res = await fetch(AI_PROXY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: sanitized, context: contextText })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.answer) aiText = data.answer;
     }
+  } catch (err) {
+    console.warn("AI Proxy xətası, yerli kb.json cavabına keçilir:", err);
   }
 
-  const kb_answer = bestItem && bestScore >= 0.25
+  // 5. Cavabın formalaşdırılması (əgər Worker cavab verməsə, yerli kb.json ehtiyat yolu)
+  const kb_answer = aiText
     ? {
-        found: true,
-        confidence: Number(bestScore.toFixed(2)),
-        answer: piiWarning + bestItem.answer,
-        source_title: bestItem.source_title || null,
-        source_url: bestItem.source_url || null,
-        category: bestItem.category || "Digər"
+        found: Boolean(best && best.score >= 0.25),
+        confidence: best ? Number(best.score.toFixed(2)) : 1.0,
+        answer: piiWarning + aiText,
+        source_title: best && best.score >= 0.25 ? (best.item.source_title || null) : "BDU AI Köməkçisi",
+        source_url: best && best.score >= 0.25 ? (best.item.source_url || null) : null,
+        category: best && best.score >= 0.25 ? (best.item.category || "Digər") : "Ümumi"
       }
-    : {
-        found: false,
-        confidence: Number(bestScore.toFixed(2)),
-        answer: piiWarning + "Mən yalnız Bakı Dövlət Universiteti (tədris, sənəd, texniki dəstək və tələbə müraciətləri) ilə bağlı suallara cavab verirəm. Kənar mövzular üzrə kömək edə bilmirəm.",
-        source_title: null,
-        source_url: null,
-        category: "Digər"
-      };
+    : (best && best.score >= 0.25
+        ? {
+            found: true,
+            confidence: Number(best.score.toFixed(2)),
+            answer: piiWarning + best.item.answer,
+            source_title: best.item.source_title || null,
+            source_url: best.item.source_url || null,
+            category: best.item.category || "Digər"
+          }
+        : {
+            found: false,
+            confidence: best ? Number(best.score.toFixed(2)) : 0.0,
+            answer: piiWarning + "Mən yalnız Bakı Dövlət Universiteti (tədris, sənəd, texniki dəstək və tələbə müraciətləri) ilə bağlı suallara cavab verirəm. Kənar mövzular üzrə kömək edə bilmirəm.",
+            source_title: null,
+            source_url: null,
+            category: "Digər"
+          });
 
   // 6. Duplikat yoxlaması (brauzerdə, köhnə müraciətlərlə müqayisə)
   let is_duplicate = false;
