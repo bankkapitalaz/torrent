@@ -20,7 +20,7 @@
 import { CONFIG } from './config.js';
 import { getSupabase, supabaseUnavailableReason } from './supabase.js';
 import {
-  generateAppealCode, generatePin, sha256Hex, normalizeAppealCode,
+  generateAppealCode, normalizeAppealCode,
   sanitizeFilename, uid, safeJsonParse, normalizeUrl
 } from './utils.js';
 
@@ -211,12 +211,12 @@ export async function probeStorageAccess() {
   }
 }
 
-/** Bütün müraciətləri oxuyur (məhdud paralelliklə). */
+/** Bütün müraciətləri oxuyur (yüksək paralelliklə — sürətli yüklənmə). */
 export async function getAllAppeals({ onProgress } = {}) {
   const files = await listAppealFiles();
   const results = [];
   const failed = [];
-  const concurrency = 6;
+  const concurrency = 16;
   let cursor = 0;
   let done = 0;
 
@@ -253,7 +253,7 @@ export async function getAllAppeals({ onProgress } = {}) {
   return { appeals: results, failed, listed: files.length, storageBlocked };
 }
 
-/** Yeni müraciət yaradır: kod + PIN generasiya edir, PIN-in heşini saxlayır. */
+/** Yeni müraciət yaradır: unikal müraciət kodu generasiya edir. */
 export async function createAppeal(payload) {
   const now = new Date().toISOString();
   let code = '';
@@ -273,15 +273,11 @@ export async function createAppeal(payload) {
   }
   if (!code) code = generateAppealCode(new Date().getFullYear());
 
-  const pin = generatePin();
-  const pinHash = await sha256Hex(`${code}:${pin}`);
-
   const appeal = normalizeAppeal({
     id: code,
     code,
     created_at: now,
     updated_at: now,
-    pin_hash: pinHash,
     ...payload,
     status: 'new',
     history: [
@@ -296,32 +292,32 @@ export async function createAppeal(payload) {
   });
 
   await saveAppeal(appeal);
-  return { appeal, pin };
+  return { appeal };
 }
 
-/** İzləmə: kod + PIN yoxlanışı. */
-export async function verifyAppealAccess(code, pin) {
+/** İzləmə: müraciət koduna görə müraciəti qaytarır. */
+export async function verifyAppealAccess(code) {
   const normalized = normalizeAppealCode(code);
+  if (!normalized) return { ok: false, reason: 'Müraciət kodunu daxil edin.' };
   const appeal = await getAppeal(normalized);
   if (!appeal) return { ok: false, reason: 'Müraciət tapılmadı. Kodu yoxlayın.' };
-  const hash = await sha256Hex(`${normalized}:${String(pin ?? '').trim()}`);
-  if (!appeal.pin_hash) return { ok: false, reason: 'Bu müraciət üçün PIN təyin edilməyib.' };
-  if (hash !== appeal.pin_hash) return { ok: false, reason: 'PIN kod yanlışdır.' };
   return { ok: true, appeal };
 }
 
-/** Müraciətə əlavə məlumat / cavab yazmaq */
-export async function appendToAppeal(code, entry) {
-  const appeal = await getAppeal(code);
+/** Müraciətə əlavə məlumat / cavab yazmaq (hazır obyekt verilərsə əlavə oxuma olmur). */
+export async function appendToAppeal(code, entry, existing = null) {
+  const appeal = existing || await getAppeal(code);
   if (!appeal) throw new StoreError('Müraciət tapılmadı.', { code: 'NOT_FOUND' });
+  appeal.history = Array.isArray(appeal.history) ? appeal.history : [];
   appeal.history.push({ id: uid('h'), at: new Date().toISOString(), ...entry });
   return saveAppeal(appeal);
 }
 
-/** Status dəyişmək (tarixçəyə yazılır) */
-export async function updateAppealStatus(code, status, { note = '', by = 'admin', direction = null } = {}) {
-  const appeal = await getAppeal(code);
+/** Status dəyişmək (tarixçəyə yazılır). */
+export async function updateAppealStatus(code, status, { note = '', by = 'admin', direction = null, appeal: existing = null } = {}) {
+  const appeal = existing || await getAppeal(code);
   if (!appeal) throw new StoreError('Müraciət tapılmadı.', { code: 'NOT_FOUND' });
+  appeal.history = Array.isArray(appeal.history) ? appeal.history : [];
   appeal.status = status;
   if (direction) appeal.direction = direction;
   appeal.history.push({
@@ -526,18 +522,23 @@ export function listSavedAppeals() {
   try {
     const raw = localStorage.getItem(CONFIG.storageKeys.myAppeals);
     const list = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list.filter((x) => x && x.code && x.pin) : [];
+    return Array.isArray(list)
+      ? list.filter((x) => x && typeof x.code === 'string' && x.code).map((x) => ({
+          code: normalizeAppealCode(x.code),
+          subject: x.subject || '',
+          created_at: x.created_at || ''
+        }))
+      : [];
   } catch {
     return [];
   }
 }
 
-export function saveLocalAppeal({ code, pin, subject = '', created_at = '' }) {
-  if (!code || !pin) return;
+export function saveLocalAppeal({ code, subject = '', created_at = '' }) {
+  if (!code) return;
   const list = listSavedAppeals().filter((x) => normalizeAppealCode(x.code) !== normalizeAppealCode(code));
   list.unshift({
     code: normalizeAppealCode(code),
-    pin: String(pin),
     subject,
     created_at: created_at || new Date().toISOString()
   });

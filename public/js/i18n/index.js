@@ -139,6 +139,13 @@ export function applyTranslations(root) {
   scope.querySelectorAll('select[data-lang-select]').forEach((sel) => {
     if (sel.value !== currentLang) sel.value = currentLang;
   });
+  scope.querySelectorAll('[data-lang-select] button[data-lang-option]').forEach((btn) => {
+    const active = btn.dataset.langOption === currentLang;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+    if (active) btn.setAttribute('aria-current', 'true');
+    else btn.removeAttribute('aria-current');
+  });
 }
 
 export function setLang(lang) {
@@ -177,20 +184,42 @@ export function onLangChange(fn) {
 }
 
 /**
- * `<select data-lang-select>` elementini doldurur və `change` hadisəsini bağlayır.
- * Elementdə `data-lang-select` atributu olmalıdır.
+ * Dil seçicisini qurur. İki formu dəstəkləyir:
+ *   • `<select data-lang-select>` — klassik açılan siyahı
+ *   • `<div data-lang-select>` (və ya `<nav>`) — kompakt seqmentli seçici
+ * Şətir/düymə: `<div class="lang-switch" data-lang-select></div>`
  */
-export function initLangSelect(selectEl) {
-  if (!selectEl) return;
-  selectEl.innerHTML = LANGS.map((l) => (
-    `<option value="${l.code}">${l.short} · ${l.label}</option>`
+export function initLangSelect(el) {
+  if (!el) return;
+  el.setAttribute('aria-label', t('lang.label'));
+
+  if (el.tagName === 'SELECT') {
+    el.innerHTML = LANGS.map((l) => (
+      `<option value="${l.code}">${l.short} · ${l.label}</option>`
+    )).join('');
+    el.value = currentLang;
+    if (el.dataset.langBound === '1') return;
+    el.dataset.langBound = '1';
+    el.addEventListener('change', () => {
+      setLang(el.value);
+    });
+    return;
+  }
+
+  // Seqmentli (pill) seçici
+  el.classList.add('lang-switch');
+  el.innerHTML = LANGS.map((l) => (
+    `<button type="button" class="lang-option${l.code === currentLang ? ' active' : ''}"` +
+    ` data-lang-option="${l.code}" aria-pressed="${l.code === currentLang}"` +
+    ` title="${l.label}" lang="${HTML_LANG[l.code] || l.code}">${l.short}</button>`
   )).join('');
-  selectEl.value = currentLang;
-  selectEl.setAttribute('aria-label', t('lang.label'));
-  if (selectEl.dataset.langBound === '1') return;
-  selectEl.dataset.langBound = '1';
-  selectEl.addEventListener('change', () => {
-    setLang(selectEl.value);
+  el.setAttribute('role', 'group');
+  if (el.dataset.langBound === '1') return;
+  el.dataset.langBound = '1';
+  el.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-lang-option]');
+    if (!btn) return;
+    setLang(btn.dataset.langOption);
   });
 }
 

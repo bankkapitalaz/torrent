@@ -1,5 +1,5 @@
 /**
- * BDU Müraciət Sistemi — İstifadəçi hesabı (#/account)
+ * BDU Müraciət Sistemi — İstifadəçi hesabı (/account)
  * ------------------------------------------------------------------
  *   • Qeydiyyat (e-poçt + şifrə)
  *   • Giriş / çıxış / sessiya
@@ -633,7 +633,7 @@ export async function initAccount() {
   renderAccount();
 }
 
-/** #/account marşrutuna daxil olarkən çağırılır. */
+/** /account marşrutuna daxil olarkən çağırılır. */
 export function openAccount() {
   const root = $('#account-content');
   if (!root) return;
@@ -653,8 +653,9 @@ export function handleAuthRedirect() {
     (k) => search.has(k) || hashParams.has(k)
   );
   if (!hasAuthParams) return false;
-  // Supabase-js URL-i özü təmizləyir; biz hesab səhifəsinə keçirik.
-  if (!location.hash.startsWith('#/account')) location.hash = '#/account';
+  // Supabase-js URL-i özü təmizləyir; biz hesab səhifəsinə keçirik (History API).
+  const path = (location.pathname || '/').replace(/\/+$/, '') || '/';
+  if (path !== '/account') history.replaceState(null, '', '/account');
   return true;
 }
 

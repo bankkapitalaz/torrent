@@ -1,5 +1,7 @@
 # BDU Müraciət Sistemi
 
+> **v3.2.0** — Təmiz URL-lər (History API, `#` yoxdur: `/apply`, `/track`, `/account`), PIN izləməsi çıxarıldı (yalnız kod + e-poçt), admin paneldən «Ayarlar» bölməsi silindi, admin üçün 2 ilə qədər tarix/dövr filtri, anonim siyasəti (bəzi kateqoriyalarda yalnız adlı müraciət), cüt-siçrayışlı seqmentli dil seçicisi, düzəldilmiş addım göstəricisi (stepper), admin-də sürətli keş yüklənməsi və mailto ilə e-poçt göndərmə, `t is not a function` xətası düzəldildi.
+
 Bakı Dövlət Universiteti üzrə **tələbə müraciətlərinin onlayn göndərilməsi, yönləndirilməsi və izlənməsi** platforması.
 
 Layihə **statik saytdan** (Render Static Site) və **ayrıca AI köməkçi servisindən** (FastAPI, Render Web Service) ibarətdir.
@@ -14,7 +16,7 @@ Statik sayt **Supabase** ilə tam inteqrasiya olunub (publishable açar, supabas
 - **4 dil** — Azərbaycanca · English · Русский · Türkçe (başlıqdakı seçicidən, `public/js/i18n/`)
 - **Gecə / gündüz rejimi** — başlıqdakı ay/günəş düyməsi (`public/js/theme.js`)
 - **Çatbot pəncərəsi** — sürüklənir, ölçüsü dəyişir, tam ekran açılır (`public/js/chat_position.js`)
-- **İzləmə e-poçtla** — kod/PIN əvəzinə e-poçt yazın, müraciətlər siyahıda çıxır
+- **İzləmə e-poçtla** — kod əvəzinə e-poçt yazın, müraciətlər siyahıda çıxır
 - **Admin girişi** — istifadəçi adı `torrent`, şifrə `0618`
 - **Admin filtrləri** — prioritet və son tarix üzrə filtr/sıralama, son tarixin redaktəsi
 - **Cavabı e-poçtla göndərmə** — admin paneldən (SMTP tənzimlənibsə)
@@ -37,10 +39,10 @@ Statik sayt **Supabase** ilə tam inteqrasiya olunub (publishable açar, supabas
 - Anonim seçimdə ad, soyad, e-poçt, telefon tələb olunmur
 - Fayl əlavələri (PDF, PNG, JPG, DOCX, TXT; maks. 5 MB, 3 fayl)
 - Qaralamanın avtomatik saxlanması (localStorage)
-- Göndərildikdən sonra **unikal müraciət kodu** (`BDU-İL-XXXXXX`) və **6 rəqəmli PIN** (PIN yalnız heş kimi saxlanılır)
+- Göndərildikdən sonra **unikal müraciət kodu** (`BDU-İL-XXXXXX`) və **6 rəqəmli PIN** (PIN yoxdur — izləmə yalnız kod və e-poçtla)
 
 ### 3. İzləmə (`#/track`)
-- **İki üsul tabı**: «Kod və PIN ilə» · «E-poçt ilə»
+- **İki üsul tabı**: «Kod ilə» · «E-poçt ilə»
 - **E-poçtla axtarış** — adlı müraciətlərdə göstərilən e-poçtu yazın; həmin e-poçtla göndərilmiş müraciətlər siyahıda çıxır, klikləyib gedişatı görürsünüz (PIN tələb olunmur)
 - Son tarix göstərilir (vaxtı keçmiş / bu gün / qalan gün sayı)
 - **Bu cihazda saxlanan müraciətlər** siyahısı (kod/PIN localStorage-da; bir kliklə izləmə, silmə)

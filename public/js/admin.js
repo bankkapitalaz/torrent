@@ -4,9 +4,9 @@
  * Giriş: istifadəçi adı "torrent", şifrə "0618" (SHA-256 heşləri yoxlanılır).
  * Sessiya sessionStorage-da saxlanılır; "Çıxış" düyməsi ilə bağlanır.
  *
- * İmkanlar: idarə lövhəsi, müraciətlər (filtr/sıralama/prioritet/son tarix),
+ * İmkanlar: idarə lövhəsi, müraciətlər (filtr/sıralama/prioritet/son tarix/dövr),
  * detal modalı (status, yönləndirmə, son tarix, cavab, daxili qeyd, silmə),
- * cavabı e-poçtla göndərmə (AI servisindəki POST /send-reply), ayarlar.
+ * cavabı e-poçtla göndərmə (mail proqramı açılır — mailto:).
  *
  * Çoxdillilik: i18n/index.js (az · en · ru · tr). Tema: theme.js.
  */
@@ -17,13 +17,12 @@ import {
   localizeFaculty, categoryUnitCanonical
 } from './constants.js';
 import {
-  escapeHtml, sha256Hex, formatDate, timeAgo, formatBytes, getCategory, normalizeUrl,
+  escapeHtml, sha256Hex, formatDate, timeAgo, formatBytes, getCategory,
   filterAppeals, sortAppeals, computeStats, dailyCounts, toCsv, truncate
 } from './utils.js';
 import {
   getAllAppeals, getAppeal, saveAppeal, updateAppealStatus, appendToAppeal,
-  deleteAppeal, listAttachments, getAttachmentUrl, getSettings, saveSettings,
-  pingAi, resolveAiBaseUrl, sendReplyEmail, getEmailStatus
+  deleteAppeal, listAttachments, getAttachmentUrl
 } from './store.js';
 import { $, $$, showToast, setLoading, openModal, closeModal } from './ui.js';
 import { initTheme } from './theme.js';
@@ -55,17 +54,20 @@ const state = {
   failed: [],
   filters: {
     query: '', status: 'all', category: 'all', priority: 'all',
-    anonymous: 'all', from: '', to: '', due: 'all', sort: 'newest'
+    anonymous: 'all', from: '', to: '', due: 'all', sort: 'newest', period: 'all'
   },
   page: 1,
   perPage: 25,
   detailCode: null,
   detail: null,
   detailAttachments: [],
-  aiUrl: '',
-  storageBlocked: false,
-  emailConfigured: false
+  storageBlocked: false
 };
+
+/** Bütün müraciətlərin keşi (sürətli açılış üçün — 5 dəqiqə) */
+const CACHE_KEY = 'bdu_admin_cache_v2';
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const FETCH_TIMEOUT_MS = 25000;
 
 /* ------------------------------------------------------------------ */
 /* Giriş                                                               */
@@ -114,11 +116,9 @@ function enterAdmin() {
   if (app) app.hidden = false;
   const userLabel = $('#admin-user-label');
   if (userLabel) userLabel.textContent = adminLabel();
-  const sAdminUser = $('#s-admin-user');
-  if (sAdminUser) sAdminUser.textContent = adminLabel();
   initAdminUI();
-  loadAllAppeals();
-  loadSettingsIntoForm();
+  renderCachedIfAny();
+  loadAllAppeals({ silent: true });
 }
 
 /* ---------- Giriş formalı hadisələri ---------- */
@@ -227,7 +227,54 @@ function initLoginUi() {
 /* Məlumat yükləmə                                                     */
 /* ------------------------------------------------------------------ */
 
-async function loadAllAppeals(silent = false) {
+/** Keşdən müraciətləri oxuyur (varsa) */
+function readCache() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.appeals) || !parsed.savedAt) return null;
+    if (Date.now() - Number(parsed.savedAt) > CACHE_TTL_MS) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(appeals) {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), appeals }));
+  } catch {
+    /* brauzer yaddaşı yetmirsə keç */
+  }
+}
+
+function clearCache() {
+  try { localStorage.removeItem(CACHE_KEY); } catch { /* keç */ }
+}
+
+/** Keş varsa dərhal göstərir (gecikməsiz açılış) */
+function renderCachedIfAny() {
+  const cached = readCache();
+  if (!cached || !cached.appeals.length) return;
+  state.appeals = cached.appeals;
+  state.loadedAt = new Date(Number(cached.savedAt));
+  renderCurrentView();
+}
+
+/** getAllAppeals üçün timeout (şəbəkə ilişibsə panel donmasın) */
+function withTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(t('admin.load.timeout'))), ms);
+    promise.then(
+      (v) => { clearTimeout(timer); resolve(v); },
+      (e) => { clearTimeout(timer); reject(e); }
+    );
+  });
+}
+
+async function loadAllAppeals(opts = {}) {
+  const silent = typeof opts === 'boolean' ? opts : Boolean(opts && opts.silent);
   if (state.loading) return;
   state.loading = true;
   const refreshBtn = $('#refresh-btn');
@@ -238,11 +285,12 @@ async function loadAllAppeals(silent = false) {
   }
 
   try {
-    const { appeals, failed, listed, storageBlocked } = await getAllAppeals();
+    const { appeals, failed, listed, storageBlocked } = await withTimeout(getAllAppeals(), FETCH_TIMEOUT_MS);
     state.appeals = appeals;
     state.failed = failed || [];
     state.storageBlocked = Boolean(storageBlocked);
     state.loadedAt = new Date();
+    if (!storageBlocked) writeCache(appeals);
     renderSetupBanner();
     if (storageBlocked) {
       showToast(t('admin.storageBlocked'), 'error', 8000);
@@ -269,8 +317,7 @@ async function loadAllAppeals(silent = false) {
 function viewTitle(view) {
   return {
     dashboard: t('admin.dashboard.title'),
-    appeals: t('admin.appeals.title'),
-    settings: t('admin.settings.title')
+    appeals: t('admin.appeals.title')
   }[view] || t('admin.dashboard.title');
 }
 
@@ -293,7 +340,6 @@ function setView(view) {
 function renderCurrentView() {
   if (state.view === 'dashboard') renderDashboard();
   if (state.view === 'appeals') renderAppeals();
-  if (state.view === 'settings') renderSettings();
 }
 
 /* ------------------------------------------------------------------ */
@@ -468,6 +514,83 @@ function fillFilterSelects() {
   }
 }
 
+/* ---------- Dövr / tarix filtri (2 ilə qədər) ---------- */
+
+/** Tarixi YYYY-MM-DD formatında yerli vaxtla qaytarır */
+function toDateInputValue(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/** Dövr açarına görə {from, to} aralığını hesablayır (YYYY-MM-DD) */
+function periodRange(period) {
+  const now = new Date();
+  const to = toDateInputValue(now);
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  switch (period) {
+    case '7d': start.setDate(start.getDate() - 6); break;
+    case '30d': start.setDate(start.getDate() - 29); break;
+    case '3m': start.setMonth(start.getMonth() - 3); break;
+    case '6m': start.setMonth(start.getMonth() - 6); break;
+    case '1y': start.setFullYear(start.getFullYear() - 1); break;
+    case '2y': start.setFullYear(start.getFullYear() - 2); break;
+    default: return { from: '', to: '' };
+  }
+  return { from: toDateInputValue(start), to };
+}
+
+/** Verilmiş tarix 2 ildən daha köhnədirmi? */
+function isOlderThanTwoYears(dateStr) {
+  if (!dateStr) return false;
+  const ts = Date.parse(`${dateStr}T00:00:00`);
+  if (Number.isNaN(ts)) return false;
+  const limit = new Date();
+  limit.setFullYear(limit.getFullYear() - 2);
+  limit.setHours(0, 0, 0, 0);
+  return ts < limit.getTime();
+}
+
+/** Tarix filtrlərini yoxlayır və xətanı göstərir. Düzgündürsə true. */
+function validateDateFilters() {
+  const errEl = $('#a-date-error');
+  const from = state.filters.from;
+  const to = state.filters.to;
+  let msg = '';
+  if (from && to && from > to) msg = t('admin.filter.dateInvalid');
+  if (errEl) errEl.textContent = msg;
+  return !msg;
+}
+
+/** Dövr seçiminə uyğun olaraq «tarixdən/tarixə qədər» sahələrini doldurur */
+function applyPeriod(period) {
+  state.filters.period = period;
+  const fromEl = $('#a-from');
+  const toEl = $('#a-to');
+  if (period === 'custom') {
+    if (fromEl) fromEl.min = toDateInputValue(new Date(new Date().getFullYear() - 2, new Date().getMonth(), new Date().getDate()));
+    if (toEl) toEl.max = toDateInputValue(new Date());
+    return;
+  }
+  const { from, to } = periodRange(period);
+  state.filters.from = from;
+  state.filters.to = to;
+  if (fromEl) fromEl.value = from;
+  if (toEl) toEl.value = to;
+  if (fromEl) fromEl.max = toDateInputValue(new Date());
+  if (toEl) toEl.max = toDateInputValue(new Date());
+}
+
+function setDateLimits() {
+  const today = toDateInputValue(new Date());
+  const twoYearsAgo = toDateInputValue(new Date(new Date().getFullYear() - 2, new Date().getMonth(), new Date().getDate()));
+  const fromEl = $('#a-from');
+  const toEl = $('#a-to');
+  if (fromEl) { fromEl.min = twoYearsAgo; fromEl.max = today; }
+  if (toEl) { toEl.min = twoYearsAgo; toEl.max = today; }
+}
+
 function getFiltered() {
   const filtered = filterAppeals(state.appeals, state.filters);
   return sortAppeals(filtered, state.filters.sort);
@@ -575,10 +698,49 @@ function initAppealsControls() {
   bind('a-category', 'category');
   bind('a-priority', 'priority');
   bind('a-anon', 'anonymous');
-  bind('a-from', 'from');
-  bind('a-to', 'to');
   bind('a-due', 'due');
   bind('a-sort', 'sort');
+
+  // Tarix aralığı: dövr seçimi + əl ilə tarix (2 ilə qədər)
+  setDateLimits();
+  const periodSel = $('#a-period');
+  if (periodSel) {
+    periodSel.value = state.filters.period || 'all';
+    periodSel.addEventListener('change', () => {
+      applyPeriod(periodSel.value);
+      state.page = 1;
+      validateDateFilters();
+      renderAppeals();
+    });
+  }
+
+  const bindDate = (id, key) => {
+    const el = $(`#${id}`);
+    if (!el) return;
+    el.addEventListener('change', () => {
+      let value = el.value || '';
+      if (value && isOlderThanTwoYears(value)) {
+        // 2 ildən köhnə tarix seçilə bilməz — minimuma düzəldilir
+        const min = el.min || '';
+        value = min;
+        el.value = min;
+      }
+      state.filters[key] = value;
+      // Əl ilə tarix dəyişdikdə dövr «Fərdi aralıq» olur
+      if (state.filters.from || state.filters.to) {
+        state.filters.period = 'custom';
+        if (periodSel) periodSel.value = 'custom';
+      } else {
+        state.filters.period = 'all';
+        if (periodSel) periodSel.value = 'all';
+      }
+      state.page = 1;
+      validateDateFilters();
+      renderAppeals();
+    });
+  };
+  bindDate('a-from', 'from');
+  bindDate('a-to', 'to');
 
   $('#a-perpage')?.addEventListener('change', (e) => {
     state.perPage = Number(e.target.value) || 25;
@@ -587,7 +749,7 @@ function initAppealsControls() {
   });
 
   $('#a-reset')?.addEventListener('click', () => {
-    state.filters = { query: '', status: 'all', category: 'all', priority: 'all', anonymous: 'all', from: '', to: '', due: 'all', sort: 'newest' };
+    state.filters = { query: '', status: 'all', category: 'all', priority: 'all', anonymous: 'all', from: '', to: '', due: 'all', sort: 'newest', period: 'all' };
     state.page = 1;
     const setVal = (id, val) => { const el = $(`#${id}`); if (el) el.value = val; };
     setVal('a-search', '');
@@ -599,7 +761,9 @@ function initAppealsControls() {
     setVal('a-to', '');
     setVal('a-due', 'all');
     setVal('a-sort', 'newest');
+    setVal('a-period', 'all');
     setVal('a-perpage', String(state.perPage));
+    const errEl = $('#a-date-error'); if (errEl) errEl.textContent = '';
     renderAppeals();
   });
 
@@ -797,12 +961,10 @@ function renderDetail() {
   if (emailRow) emailRow.hidden = !hasEmail;
   if (emailCheck) {
     if (!hasEmail) emailCheck.checked = false;
-    emailCheck.disabled = !hasEmail || !state.emailConfigured;
+    emailCheck.disabled = !hasEmail;
   }
   if (emailHint) {
-    if (!hasEmail) emailHint.textContent = t('admin.detail.emailNoAddress');
-    else if (!state.emailConfigured) emailHint.textContent = t('admin.detail.emailNotConfigured');
-    else emailHint.textContent = '';
+    emailHint.textContent = hasEmail ? '' : t('admin.detail.emailNoAddress');
   }
 
   const replyType = $('#d-reply-type');
@@ -927,29 +1089,12 @@ function initDetailModal() {
       $('#d-reply-resolve').checked = false;
       showToast(type === 'reply' ? t('admin.detail.replySent') : t('admin.detail.noteAdded'), 'success');
 
-      // E-poçtla göndərmə (istəyə bağlı)
+      // E-poçtla göndərmə — mail proqramı (mailto:) avtomatik açılır
       if (sendEmail) {
-        const res = await sendReplyEmail({
-          baseUrl: state.aiUrl || resolveAiBaseUrl(null),
-          to: a.email,
-          code: a.code,
-          subject: a.subject,
-          text,
-          fromLabel: CONFIG.site.organization
-        });
-        if (res.ok) {
-          showToast(t('admin.detail.emailSent', { to: a.email }), 'success', 4500);
-          updated = await getAppeal(a.code);
-          if (updated) {
-            state.detail = updated;
-            replaceInList(updated);
-            renderDetail();
-          }
-        } else if (res.notConfigured) {
-          showToast(t('admin.detail.emailNotConfigured'), 'error', 7000);
-        } else {
-          showToast(t('admin.detail.emailFailed', { msg: res.error || 'xəta' }), 'error', 6000);
-        }
+        openMailCompose({ to: a.email, code: a.code, subject: a.subject, text });
+        showToast(t('admin.detail.mailOpened', { to: a.email }), 'success', 5000);
+        const check = $('#d-reply-email');
+        if (check) check.checked = false;
       }
     } catch (err) {
       showToast(err?.message || t('admin.detail.replyFailed'), 'error');
@@ -968,6 +1113,7 @@ function initDetailModal() {
     try {
       await deleteAppeal(a.code);
       state.appeals = state.appeals.filter((x) => x.code !== a.code);
+      writeCache(state.appeals);
       state.detail = null;
       closeModal('detail-modal');
       renderCurrentView();
@@ -988,142 +1134,36 @@ function replaceInList(updated) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Ayarlar                                                             */
+/* E-poçtla göndərmə (mail proqramı — mailto:)                         */
 /* ------------------------------------------------------------------ */
 
-async function loadSettingsIntoForm() {
+/** Cavabı mail proqramının yazma pəncərəsində açır (mailto: linki). */
+function openMailCompose({ to, code, subject, text }) {
+  if (!to) return false;
+  const mailSubject = subject
+    ? `BDU Müraciət ${code}: ${subject}`
+    : `BDU Müraciət ${code}`;
+  const body = (
+    `Salam,\n\n` +
+    `«${code}» kodlu müraciətiniz üzrə cavab:\n\n` +
+    `${text}\n\n` +
+    `Müraciətin mövzusu: ${subject || '—'}\n` +
+    `Statusu izləmək üçün saytda müraciət kodunu daxil edin.\n\n` +
+    `${CONFIG.site.organization}\n` +
+    `${CONFIG.site.name}\n`
+  );
+  const href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(body)}`;
   try {
-    const settings = await getSettings({ force: true });
-    state.aiUrl = settings.ai_backend_url || '';
+    const a = document.createElement('a');
+    a.href = href;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return true;
   } catch {
-    state.aiUrl = '';
+    try { window.location.href = href; return true; } catch { return false; }
   }
-  const input = $('#s-ai-url');
-  if (input) input.value = state.aiUrl;
-  renderAiStatus(null);
-  checkEmailService();
-}
-
-async function checkEmailService() {
-  const wrap = $('#s-email-status');
-  if (!wrap) return;
-  const url = state.aiUrl || resolveAiBaseUrl(null);
-  const res = await getEmailStatus(url);
-  state.emailConfigured = Boolean(res.ok && res.configured);
-  if (wrap) {
-    wrap.innerHTML = `
-      <div class="detail-row"><dt>${escapeHtml(t('admin.settings.emailState'))}</dt><dd>${escapeHtml(state.emailConfigured ? t('admin.settings.emailOn') : t('admin.settings.emailOff'))}</dd></div>
-    `;
-  }
-  const a = state.detail;
-  if (a) renderDetail();
-}
-
-function renderAiStatus(result) {
-  const wrap = $('#s-ai-status');
-  if (!wrap) return;
-  const current = state.aiUrl || CONFIG.ai.baseUrl;
-  let stateText = t('admin.settings.aiNotChecked');
-  if (result) {
-    if (result.ok) {
-      const kb = result.data?.kb_count;
-      stateText = kb ? t('admin.settings.aiKb', { n: kb }) : t('admin.settings.aiOnline');
-    } else {
-      stateText = t('admin.settings.aiOffline', { err: result.error || 'xəta' });
-    }
-  }
-  wrap.innerHTML = `
-    <div class="detail-row"><dt>${escapeHtml(t('admin.settings.aiActive'))}</dt><dd>${escapeHtml(state.aiUrl || t('admin.settings.aiEmpty'))}</dd></div>
-    <div class="detail-row"><dt>${escapeHtml(t('admin.settings.aiDefault'))}</dt><dd>${CONFIG.ai.baseUrl ? `<code>${escapeHtml(CONFIG.ai.baseUrl)}</code>` : '—'}</dd></div>
-    <div class="detail-row"><dt>${escapeHtml(t('admin.settings.aiEndpoint'))}</dt><dd><code>POST /check-ticket</code></dd></div>
-    <div class="detail-row"><dt>${escapeHtml(t('admin.settings.aiState'))}</dt><dd>${escapeHtml(stateText)}</dd></div>
-    <div class="detail-row"><dt>${escapeHtml(t('admin.settings.aiChecked'))}</dt><dd>${escapeHtml(result?.url || current)}</dd></div>
-  `;
-}
-
-function renderSettings() {
-  const info = $('#s-storage-info');
-  if (info) {
-    const total = state.appeals.length;
-    const anon = state.appeals.filter((a) => a.anonymous).length;
-    info.innerHTML = `
-      <div class="detail-row"><dt>${escapeHtml(t('admin.settings.storageProject'))}</dt><dd>${escapeHtml(CONFIG.supabase.url.replace('https://', '').replace('.supabase.co', ''))}</dd></div>
-      <div class="detail-row"><dt>${escapeHtml(t('admin.settings.storageBucket'))}</dt><dd><code>${escapeHtml(CONFIG.supabase.bucket)}</code></dd></div>
-      <div class="detail-row"><dt>${escapeHtml(t('admin.settings.storageCount'))}</dt><dd>${total} (${escapeHtml(t('admin.kpi.anonymous'))}: ${anon})</dd></div>
-      <div class="detail-row"><dt>${escapeHtml(t('admin.settings.storageFailed'))}</dt><dd>${state.failed.length}</dd></div>
-    `;
-  }
-
-  const setText = (id, text) => { const el = $(`#${id}`); if (el) el.textContent = text; };
-  setText('s-version', `${CONFIG.site.version} · ${CONFIG.site.name}`);
-  setText('s-origin', location.origin);
-  setText('s-admin-user', adminLabel());
-  setText('s-loaded-at', state.loadedAt ? formatDate(state.loadedAt.toISOString()) : '—');
-
-  const input = $('#s-ai-url');
-  if (input && !input.value && state.aiUrl) input.value = state.aiUrl;
-  renderAiStatus(null);
-}
-
-function initSettingsControls() {
-  $('#s-ai-save')?.addEventListener('click', async () => {
-    const raw = ($('#s-ai-url')?.value || '').trim();
-    const url = raw ? normalizeUrl(raw) : '';
-    if (url && !/^https?:\/\/[^\s]+$/i.test(url)) {
-      showToast(t('admin.settings.aiUrlInvalid'), 'error');
-      return;
-    }
-    const btn = $('#s-ai-save');
-    setLoading(btn, true);
-    try {
-      const saved = await saveSettings({ ai_backend_url: url });
-      state.aiUrl = saved.ai_backend_url || '';
-      const input = $('#s-ai-url');
-      if (input) input.value = state.aiUrl;
-      try { localStorage.removeItem(CONFIG.storageKeys.aiUrl); } catch { /* */ }
-      renderAiStatus(null);
-      checkEmailService();
-      showToast(url ? t('admin.settings.aiUrlSaved') : t('admin.settings.aiUrlCleared'), 'success');
-    } catch (err) {
-      showToast(err?.message || t('admin.settings.aiSaveFailed'), 'error');
-    } finally {
-      setLoading(btn, false);
-    }
-  });
-
-  $('#s-ai-test')?.addEventListener('click', async () => {
-    const raw = ($('#s-ai-url')?.value || '').trim();
-    const url = raw ? normalizeUrl(raw) : (state.aiUrl || CONFIG.ai.baseUrl);
-    if (!url) {
-      showToast(t('admin.settings.aiTestNoUrl'), 'info');
-      return;
-    }
-    const btn = $('#s-ai-test');
-    setLoading(btn, true);
-    renderAiStatus(null);
-    try {
-      const res = await pingAi(url);
-      renderAiStatus({ ...res, url });
-      if (res.ok) showToast(t('admin.settings.aiOnlineToast'), 'success');
-      else showToast(t('admin.settings.aiOfflineToast', { err: res.error || 'xəta' }), 'error');
-    } finally {
-      setLoading(btn, false);
-    }
-  });
-
-  $('#s-export-json')?.addEventListener('click', () => {
-    if (!state.appeals.length) {
-      showToast(t('admin.settings.exportEmpty'), 'info');
-      return;
-    }
-    const stamp = new Date().toISOString().slice(0, 10);
-    downloadFile(`bdu-muracietler-${stamp}.json`, JSON.stringify(state.appeals, null, 2), 'application/json');
-    showToast(t('admin.settings.exportJsonDone', { n: state.appeals.length }), 'success');
-  });
-
-  $('#s-export-csv')?.addEventListener('click', () => {
-    exportCsv(sortAppeals(state.appeals, 'newest'), 'bdu-muracietler-butun');
-  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -1139,11 +1179,10 @@ function initAdminUI() {
   $$('.admin-nav button').forEach((btn) => {
     btn.addEventListener('click', () => setView(btn.dataset.adminNav));
   });
-  $('#refresh-btn')?.addEventListener('click', () => loadAllAppeals());
+  $('#refresh-btn')?.addEventListener('click', () => { clearCache(); loadAllAppeals(); });
 
   initAppealsControls();
   initDetailModal();
-  initSettingsControls();
 
   setView('dashboard');
 }
@@ -1157,13 +1196,12 @@ function handleLangChange() {
   if (userLabel) userLabel.textContent = adminLabel();
   renderSetupBanner();
   renderCurrentView();
-  renderAiStatus(null);
   if (state.detail) renderDetail();
 }
 
 function init() {
   initTheme();
-  $$('select[data-lang-select]').forEach((sel) => initLangSelect(sel));
+  $$('[data-lang-select]').forEach((sel) => initLangSelect(sel));
   applyTranslations(document);
   initLoginUi();
   onLangChange(() => handleLangChange());

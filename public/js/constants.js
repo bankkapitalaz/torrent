@@ -180,6 +180,14 @@ const CATEGORY_DEFS = [
 export const ANON_RECOMMENDED_CATEGORIES = ['sikayet', 'psixoloji'];
 
 /**
+ * Bu kateqoriyalarda anonim müraciət qəbul olunmur — müraciət adlı olmalı,
+ * ad və əlaqə məlumatları göstərilməlidir (sənəd, maliyyə, imtahan, kadr).
+ */
+export const NAMED_REQUIRED_CATEGORIES = [
+  'sened', 'akademik-senedler', 'tehsil-haqqi', 'hr', 'imtahan'
+];
+
+/**
  * Müraciət kateqoriyaları və hər kateqoriyanın yönləndirildiyi struktur bölmə.
  * `label`, `hint`, `unit` — cari dildə; `unitCanonical` — saxlanan kanonik ad.
  */
@@ -343,4 +351,10 @@ export function getHistoryTypeLabel(type) {
 /** Anonimlik bu kateqoriya üçün tövsiyə olunurmu? */
 export function isAnonRecommended(categoryId) {
   return ANON_RECOMMENDED_CATEGORIES.includes(categoryId);
+}
+
+/** Bu kateqoriyada anonim müraciət mümkündürmü? */
+export function isAnonAllowed(categoryId) {
+  if (!categoryId) return true;
+  return !NAMED_REQUIRED_CATEGORIES.includes(categoryId);
 }

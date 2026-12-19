@@ -35,20 +35,21 @@ try {
   check('JS xətası yoxdur (initial)', errors.length === 0, errors.slice(0, 3).join(' | '));
 
   // Dil seçimi
-  const langSel = page.locator('#lang-select');
-  await langSel.selectOption('en');
+  const langBtn = (code) => page.locator(`#lang-select [data-lang-option="${code}"]`);
+  check('Dil seçicisi seqmentlidir (4 dil)', (await page.locator('#lang-select [data-lang-option]').count()) === 4);
+  await langBtn('en').click();
   await sleep(300);
   const navEn = (await page.locator('#main-nav').textContent()) || '';
   check('EN dilinə keçid işləyir', navEn.includes('Submit a request'), navEn.replace(/\s+/g, ' ').slice(0, 80));
-  await langSel.selectOption('ru');
+  await langBtn('ru').click();
   await sleep(200);
   const navRu = (await page.locator('#main-nav').textContent()) || '';
   check('RU dilinə keçid işləyir', navRu.includes('Отправить запрос'));
-  await langSel.selectOption('tr');
+  await langBtn('tr').click();
   await sleep(200);
   const navTr = (await page.locator('#main-nav').textContent()) || '';
   check('TR dilinə keçid işləyir', navTr.includes('Başvuru gönder'));
-  await langSel.selectOption('az');
+  await langBtn('az').click();
   await sleep(200);
 
   // Tema
@@ -63,7 +64,10 @@ try {
   await sleep(200);
 
   // Forma: 6 qrup, 23 kateqoriya, anonim radio
-  await page.goto(`${BASE}/#/apply`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await page.click('#main-nav a[data-nav="apply"]');
+  await sleep(300);
+  check('Təmiz URL: /apply (hash yoxdur)', page.url().endsWith('/apply'), page.url());
   await page.waitForSelector('#apply-form');
   const optgroups = await page.locator('#f-category optgroup').count();
   check('Kateqoriya qrupları = 6', optgroups === 6, String(optgroups));
@@ -80,11 +84,21 @@ try {
   const routeTxt = (await page.locator('#route-preview').textContent()) || '';
   check('Yönləndirmə önizləməsi görünür', routeTxt.includes('Mərkəzi'));
 
-  // Anonim seçimi radio ilə
+  // Anonim siyasəti: «imtahan» kateqoriyasında anonim qadağandır, «kitabxana»da mümkündür
   await page.fill('#f-subject', 'QA test mövzusu');
   await page.fill('#f-description', 'Bu, QA testi üçün iyirmi simvoldan uzun olan izahdır.');
   await page.click('[data-next="2"]');
   await page.waitForSelector('.form-step[data-step="2"]:not([hidden])');
+  check('Anonim qadağan kateqoriyada radio söndürülür', await page.locator('#f-type-anon').isDisabled());
+  await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await page.click('#main-nav a[data-nav="apply"]');
+  await sleep(300);
+  await page.selectOption('#f-category', 'kitabxana');
+  await page.fill('#f-subject', 'QA test mövzusu');
+  await page.fill('#f-description', 'Bu, QA testi üçün iyirmi simvoldan uzun olan izahdır.');
+  await page.click('[data-next="2"]');
+  await page.waitForSelector('.form-step[data-step="2"]:not([hidden])');
+  check('Anonim icazəli kateqoriyada radio aktivdir', !(await page.locator('#f-type-anon').isDisabled()));
   await page.check('#f-type-anon');
   await sleep(200);
   const namedHidden = await page.locator('#named-fields').isHidden();
@@ -98,7 +112,10 @@ try {
   check('Yoxlama ekranı anonim göstərir', review.includes('Anonim'));
 
   // İzləmə tabları + e-poçt forması
-  await page.goto(`${BASE}/#/track`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await page.click('#main-nav a[data-nav="track"]');
+  await sleep(300);
+  check('Təmiz URL: /track (hash yoxdur)', page.url().endsWith('/track'), page.url());
   await page.waitForSelector('#track-tabs');
   await page.click('[data-track-tab="email"]');
   await sleep(200);
@@ -185,7 +202,7 @@ try {
   check('Admin: son tarix sıralaması var', sortText.includes('Son tarix (ən yaxın)'));
 
   // Admin dil və tema
-  await admin.selectOption('#admin-lang-select-top', 'en');
+  await admin.click('#admin-lang-select-top [data-lang-option="en"]');
   await sleep(300);
   const adminTitle = (await admin.locator('#admin-view-title').textContent()) || '';
   check('Admin: dil dəyişmə işləyir (EN)', adminTitle.includes('Appeals'), adminTitle);

@@ -617,8 +617,8 @@ export const KNOWLEDGE_BASE = [
     tags: ['müraciət', 'form', 'necə göndərmək', 'müraciət etmək'],
     keywords: ['müraciət necə göndərilir', 'müraciət etmək', 'form doldurmaq', 'müraciət formu'],
     content:
-      '«Sorğu göndər» bölməsində 3 addımlıq formu doldurun: (1) kateqoriya, mövzu və məsələnin təsviri; (2) əlaqə məlumatları və ya «anonim» seçimi; (3) yoxlama və göndərmə. Formu göndərdikdən sonra sizə unikal müraciət kodu (BDU-İL-XXXXXX) və 6 rəqəmli PIN kod verilir. ' +
-      'Bu kodu və PIN-i saxlayın — onlarla müraciətin statusunu izləyə bilərsiniz.',
+      '«Sorğu göndər» bölməsində 3 addımlıq formu doldurun: (1) kateqoriya, mövzu və məsələnin təsviri; (2) əlaqə məlumatları və ya «anonim» seçimi; (3) yoxlama və göndərmə. Formu göndərdikdən sonra sizə unikal müraciət kodu (BDU-İL-XXXXXX) verilir. ' +
+      'Bu kodu saxlayın — onunla müraciətin statusunu izləyə bilərsiniz.',
     source: 'BDU Müraciət Sistemi',
     url: ''
   },
@@ -629,7 +629,7 @@ export const KNOWLEDGE_BASE = [
     tags: ['anonim', 'məxfilik', 'gizli'],
     keywords: ['anonim müraciət', 'məxfi', 'adi çəkilmədən', 'anonim'],
     content:
-      '«Anonim» seçimini etsəniz, ad, soyad, e-poçt və telefon məlumatlarınız tələb olunmur və müraciətlə birlikdə saxlanılmır. Anonim müraciətə də unikal kod və PIN verilir, ' +
+      '«Anonim» seçimini etsəniz, ad, soyad, e-poçt və telefon məlumatlarınız tələb olunmur və müraciətlə birlikdə saxlanılmır. Anonim müraciətə də unikal kod verilir, ' +
       'ona görə də statusu izləmək və bölmənin cavabını görmək mümkündür. ' +
       'Anonim müraciətlər də baxılma üçün qeydiyyata alınır və aidiyyəti struktur bölməyə yönləndirilir.',
     source: 'BDU Müraciət Sistemi',
@@ -639,11 +639,11 @@ export const KNOWLEDGE_BASE = [
     id: 'appeals-tracking',
     category: 'appeals',
     title: 'Müraciətin statusunu izləmək',
-    tags: ['izləmə', 'status', 'kod', 'pin', 'yoxlama'],
-    keywords: ['statusu izləmək', 'müraciəti izləmək', 'kod', 'pin', 'status nədir'],
+    tags: ['izləmə', 'status', 'kod', 'yoxlama'],
+    keywords: ['statusu izləmək', 'müraciəti izləmək', 'kod', 'status nədir'],
     content:
-      '«İzləmə» bölməsində müraciət kodunu (məsələn, BDU-2026-ABC123) və 6 rəqəmli PIN-i daxil edin. Sistem müraciətin cari statusunu, ' +
-      'yönləndirildiyi bölməni, tarixçəni və bölmənin cavablarını göstərir. Kod və PIN məxfi saxlanılmalıdır — onları bilən şəxs müraciətin məzmununu görə bilər.',
+      '«İzləmə» bölməsində müraciət kodunu (məsələn, BDU-2026-ABC123) daxil edin. Sistem müraciətin cari statusunu, ' +
+      'yönləndirildiyi bölməni, tarixçəni və bölmənin cavablarını göstərir. Kod məxfi saxlanılmalıdır — onu bilən şəxs müraciətin məzmununu görə bilər.',
     source: 'BDU Müraciət Sistemi',
     url: ''
   },
@@ -685,8 +685,8 @@ export const KNOWLEDGE_BASE = [
     keywords: ['məlumatlar qorunur', 'məxfilik', 'kim görür', 'təhlükəsizlik'],
     content:
       'Müraciətlər məxfiliklə saxlanılır və yalnız səlahiyyətli şəxslər tərəfindən baxıla bilər. ' +
-      'İzləmə üçün tələb olunan PIN kod yalnız müraciəti göndərən şəxsə göstərilir; sistemdə PIN-in birbaşa mətni deyil, kriptoqrafik heşi saxlanılır. ' +
-      'Anonim seçildikdə şəxsi məlumatlar toplanmır. Müraciət kodunuzu və PIN-i üçüncü şəxslərlə paylaşmayın.',
+      'Müraciət kodu yalnız müraciəti göndərən şəxsə göstərilir. ' +
+      'Anonim seçildikdə şəxsi məlumatlar toplanmır. Müraciət kodunuzu üçüncü şəxslərlə paylaşmayın.',
     source: 'BDU Müraciət Sistemi',
     url: ''
   },
@@ -710,7 +710,7 @@ export const KNOWLEDGE_BASE = [
     tags: ['cavab', 'nəticə', 'əlavə məlumat'],
     keywords: ['cavabı görmək', 'cavab nə vaxt', 'əlavə məlumat göndərmək'],
     content:
-      'Müraciətin statusunu «İzləmə» bölməsində kod və PIN ilə yoxladıqda bölmənin cavabları və tarixçə göstərilir. ' +
+      'Müraciətin statusunu «İzləmə» bölməsində kod ilə yoxladıqda bölmənin cavabları və tarixçə göstərilir. ' +
       'Əgər müraciətinizlə bağlı əlavə məlumat vermək istəsəniz, izləmə səhifəsindəki «Əlavə məlumat yaz» sahəsindən istifadə edə bilərsiniz — yazdığınız məlumat müraciətə əlavə olunur.',
     source: 'BDU Müraciət Sistemi',
     url: ''

@@ -71,16 +71,13 @@
         <button type="button" data-admin-nav="appeals" data-i18n-title="admin.nav.appeals" title="Müraciətlər">
           <i class="fa-solid fa-inbox" aria-hidden="true"></i><span class="label" data-i18n="admin.nav.appeals">Müraciətlər</span>
         </button>
-        <button type="button" data-admin-nav="settings" data-i18n-title="admin.nav.settings" title="Ayarlar">
-          <i class="fa-solid fa-gear" aria-hidden="true"></i><span class="label" data-i18n="admin.nav.settings">Ayarlar</span>
-        </button>
       </nav>
 
-      <select class="lang-select" id="admin-lang-select" data-lang-select data-i18n-aria-label="a11y.langSelect" aria-label="Dil seçimi"></select>
+      <div class="lang-switch lang-switch--side" id="admin-lang-select" data-lang-select></div>
 
       <div class="admin-side-foot">
         <a href="/" target="_blank" rel="noopener noreferrer" data-i18n-title="admin.nav.site" title="Sayta keç"><i class="fa-solid fa-globe" aria-hidden="true"></i> <span data-i18n="admin.nav.site">Sayta keç</span></a>
-        <a href="/#/account" target="_blank" rel="noopener noreferrer" data-i18n-title="admin.nav.account" title="İstifadəçi hesabı"><i class="fa-solid fa-circle-user" aria-hidden="true"></i> <span data-i18n="admin.nav.account">Hesab</span></a>
+        <a href="/account" target="_blank" rel="noopener noreferrer" data-i18n-title="admin.nav.account" title="İstifadəçi hesabı"><i class="fa-solid fa-circle-user" aria-hidden="true"></i> <span data-i18n="admin.nav.account">Hesab</span></a>
         <button type="button" id="admin-logout" data-i18n-title="admin.logout" title="Çıxış"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> <span data-i18n="admin.logout">Çıxış</span></button>
       </div>
     </aside>
@@ -89,7 +86,7 @@
       <header class="admin-top">
         <h1 id="admin-view-title" data-i18n="admin.dashboard.title">İdarə lövhəsi</h1>
         <div class="admin-top-actions">
-          <select class="lang-select" id="admin-lang-select-top" data-lang-select data-i18n-aria-label="a11y.langSelect" aria-label="Dil seçimi"></select>
+          <div class="lang-switch" id="admin-lang-select-top" data-lang-select></div>
           <button type="button" class="theme-toggle" id="theme-toggle" data-theme-toggle data-i18n-aria-label="a11y.themeToggle" aria-label="Gecə və gündüz rejimini dəyiş" title="Tema">
             <i class="fa-solid fa-moon" aria-hidden="true"></i>
           </button>
@@ -163,6 +160,19 @@
               </select>
             </div>
             <div class="field">
+              <label for="a-period" data-i18n="admin.filter.period">Dövr</label>
+              <select id="a-period">
+                <option value="all" data-i18n="admin.period.all">Bütün dövrlər</option>
+                <option value="7d" data-i18n="admin.period.7d">Son 7 gün</option>
+                <option value="30d" data-i18n="admin.period.30d">Son 30 gün</option>
+                <option value="3m" data-i18n="admin.period.3m">Son 3 ay</option>
+                <option value="6m" data-i18n="admin.period.6m">Son 6 ay</option>
+                <option value="1y" data-i18n="admin.period.1y">Son 1 il</option>
+                <option value="2y" data-i18n="admin.period.2y">Son 2 il</option>
+                <option value="custom" data-i18n="admin.period.custom">Fərdi aralıq</option>
+              </select>
+            </div>
+            <div class="field">
               <label for="a-from" data-i18n="admin.filter.from">Tarixdən</label>
               <input type="date" id="a-from">
             </div>
@@ -195,6 +205,8 @@
             </div>
             <button type="button" class="btn btn-outline btn-sm" id="a-reset"><i class="fa-solid fa-eraser" aria-hidden="true"></i> <span data-i18n="common.reset">Filtrləri sıfırla</span></button>
           </div>
+
+          <p class="field-error" id="a-date-error" role="alert"></p>
 
           <div class="flex" style="justify-content:space-between;margin:14px 0 8px">
             <span class="muted small" id="appeals-count">—</span>
@@ -232,49 +244,6 @@
           <div class="pagination" id="appeals-pagination"></div>
         </section>
 
-        <section data-admin-view="settings" aria-label="Ayarlar" hidden>
-          <div class="card settings-card">
-            <h3><i class="fa-solid fa-robot" aria-hidden="true"></i> <span data-i18n="admin.settings.aiTitle">AI köməkçi servisi</span></h3>
-            <p class="muted" data-i18n-html="admin.settings.aiDesc">Saytdakı çatbot sorğuları ayrıca servisin <code>POST /check-ticket</code> endpoint-inə yönləndirilir. Ünvan Supabase-də <code>settings/app.json</code> faylında saxlanılır və bütün cihazlarda eynidir.</p>
-            <div class="field">
-              <label for="s-ai-url" data-i18n="admin.settings.aiUrl">AI servisinin ünvanı</label>
-              <input type="url" id="s-ai-url" placeholder="https://bdu-ai-backend.onrender.com" spellcheck="false" autocomplete="off">
-              <p class="hint" data-i18n-html="admin.settings.aiUrlHint">Render-də yaradılan servisin ünvanı (məs. <code>https://bdu-ai-backend.onrender.com</code>). Boş saxlanılsa, sayt yerli bilik bazasından cavab verir.</p>
-            </div>
-            <div class="flex" style="margin-bottom:12px">
-              <button type="button" class="btn btn-primary" id="s-ai-save"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> <span data-i18n="admin.settings.aiSave">Yadda saxla</span></button>
-              <button type="button" class="btn btn-outline" id="s-ai-test"><i class="fa-solid fa-plug-circle-check" aria-hidden="true"></i> <span data-i18n="admin.settings.aiTest">Bağlantını yoxla</span></button>
-            </div>
-            <div class="detail-list" id="s-ai-status"></div>
-          </div>
-
-          <div class="card settings-card">
-            <h3><i class="fa-solid fa-envelope-circle-check" aria-hidden="true"></i> <span data-i18n="admin.settings.emailTitle">E-poçt göndərmə</span></h3>
-            <p class="muted" data-i18n-html="admin.settings.emailDesc">Admin paneldən cavabı müraciətçinin e-poçtuna göndərmək üçün AI servisinin serverində SMTP məlumatları tənzimlənməlidir.</p>
-            <div class="detail-list" id="s-email-status"></div>
-          </div>
-
-          <div class="card settings-card">
-            <h3><i class="fa-solid fa-database" aria-hidden="true"></i> <span data-i18n="admin.settings.storageTitle">Məlumat yerləşməsi</span></h3>
-            <p class="muted" data-i18n-html="admin.settings.storageDesc">Müraciətlər Supabase Storage-da <code>bdu-muraciet</code> bucket-ində saxlanılır. Bütün əməliyyatlar brauzerdən birbaşa aparılır.</p>
-            <div class="detail-list" id="s-storage-info"></div>
-            <div class="flex" style="margin-top:12px">
-              <button type="button" class="btn btn-outline" id="s-export-json"><i class="fa-solid fa-download" aria-hidden="true"></i> <span data-i18n="admin.settings.exportJson">Bütün müraciətləri JSON kimi yüklə</span></button>
-              <button type="button" class="btn btn-outline" id="s-export-csv"><i class="fa-solid fa-file-csv" aria-hidden="true"></i> <span data-i18n="admin.settings.exportCsv">CSV ixrac</span></button>
-            </div>
-          </div>
-
-          <div class="card settings-card">
-            <h3><i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span data-i18n="admin.settings.aboutTitle">Sistem haqqında</span></h3>
-            <div class="detail-list">
-              <div class="detail-row"><dt data-i18n="admin.settings.version">Versiya</dt><dd id="s-version">—</dd></div>
-              <div class="detail-row"><dt data-i18n="admin.settings.site">Sayt</dt><dd data-i18n="admin.settings.siteVal">Statik sayt (Render Static Site)</dd></div>
-              <div class="detail-row"><dt data-i18n="admin.settings.domain">Domen</dt><dd id="s-origin">—</dd></div>
-              <div class="detail-row"><dt data-i18n="admin.settings.login">Giriş</dt><dd id="s-admin-user">—</dd></div>
-              <div class="detail-row"><dt data-i18n="admin.settings.loadedAt">Son məlumat yenilənməsi</dt><dd id="s-loaded-at">—</dd></div>
-            </div>
-          </div>
-        </section>
       </div>
     </div>
   </div>
@@ -364,7 +333,7 @@
                   <div class="reply-email-row" id="d-reply-email-row">
                     <label class="checkbox-row">
                       <input type="checkbox" id="d-reply-email">
-                      <span data-i18n="admin.detail.emailSend">Cavabı müraciətçinin e-poçtuna da göndər</span>
+                      <span data-i18n="admin.detail.emailOpenMail">Cavabı müraciətçinin e-poçtuna göndər (mail proqramı açılır)</span>
                     </label>
                     <p class="hint" id="d-reply-email-hint"></p>
                   </div>

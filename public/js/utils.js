@@ -2,7 +2,7 @@
  * BDU Müraciət Sistemi — ümumi köməkçi funksiyalar
  * Bu modul DOM-dan asılı deyil (Node testlərində birbaşa import olunur).
  */
-import { STATUSES, STATUS_ORDER, CATEGORIES, FACULTY_OPTIONS, STUDY_LEVELS } from './constants.js';
+import { STATUSES, STATUS_ORDER, CATEGORIES, FACULTY_OPTIONS, STUDY_LEVELS, isAnonAllowed } from './constants.js';
 import { t, getMonthName } from './i18n/index.js';
 
 /** Azərbaycanca ay adları (uyğunluq üçün saxlanılıb) */
@@ -48,7 +48,7 @@ const STOPWORDS = new Set([
 
 export function tokenize(value) {
   const normalized = normalizeText(value);
-  const parts = normalized.split(/[^a-z0-9]+/).filter((t) => t.length > 1 && !STOPWORDS.has(t));
+  const parts = normalized.split(/[^a-z0-9]+/).filter((tok) => tok.length > 1 && !STOPWORDS.has(tok));
   return [...new Set(parts)];
 }
 
@@ -65,9 +65,9 @@ export function formatDate(iso, { withTime = true } = {}) {
 }
 
 export function timeAgo(iso, now = Date.now()) {
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return '—';
-  const diff = Math.max(0, now - t);
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return '—';
+  const diff = Math.max(0, now - ts);
   if (diff < 60 * 1000) return t('time.now');
   if (diff < 60 * 60 * 1000) return t('time.minAgo', { n: Math.floor(diff / 60000) });
   if (diff < DAY_MS) return t('time.hourAgo', { n: Math.floor(diff / 3600000) });
@@ -258,6 +258,10 @@ export function validateAppeal(data, limits = {}) {
     }
   }
 
+  if (d.anonymous && !isAnonAllowed(d.category)) {
+    errors.anonymous = t('apply.errors.anonNotAllowed');
+  }
+
   if (!d.anonymous) {
     const name = String(d.full_name ?? '').trim();
     if (name.length < 3) errors.full_name = t('apply.errors.name');
@@ -350,7 +354,7 @@ export function filterAppeals(appeals, filters = {}) {
         a.student_id, a.direction, a.category
       ].join(' '));
       const terms = q.split(/\s+/).filter(Boolean);
-      if (!terms.every((t) => hay.includes(t))) return false;
+      if (!terms.every((term) => hay.includes(term))) return false;
     }
     return true;
   });
@@ -457,8 +461,8 @@ export function dailyCounts(appeals, days = 14, now = Date.now()) {
     const start = today.getTime() - i * DAY_MS;
     const end = start + DAY_MS;
     const count = (appeals || []).filter((a) => {
-      const t = Date.parse(a.created_at);
-      return !Number.isNaN(t) && t >= start && t < end;
+      const ts = Date.parse(a.created_at);
+      return !Number.isNaN(ts) && ts >= start && ts < end;
     }).length;
     out.push({ start, count });
   }
@@ -514,7 +518,7 @@ export function searchKnowledge(query, items, limit = 4) {
 
   for (const item of items || []) {
     const title = normalizeText(item.title || '');
-    const tags = (item.tags || []).map((t) => normalizeText(t));
+    const tags = (item.tags || []).map((tag) => normalizeText(tag));
     const body = normalizeText([item.content || '', ...(item.keywords || [])].join(' '));
     let score = 0;
     let matched = 0;

@@ -11,6 +11,17 @@ services:
         sync: false
       - key: SUPABASE_PUBLISHABLE_KEY
         sync: false
+    routes:
+      # Təmiz URL-lər (/apply, /track, /account) — hamısı index.html-ə yönləndirilir
+      - type: rewrite
+        source: /apply
+        destination: /index.html
+      - type: rewrite
+        source: /track
+        destination: /index.html
+      - type: rewrite
+        source: /account
+        destination: /index.html
     headers:
       - path: /*
         name: X-Frame-Options

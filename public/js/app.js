@@ -1,6 +1,7 @@
 /**
  * BDU Müraciət Sistemi — ictimai tətbiq
- * Router: #/ (ana səhifə), #/apply (sorğu göndər), #/track (izləmə), #/account (hesab)
+ * Router: / (ana səhifə), /apply (sorğu göndər), /track (izləmə), /account (hesab)
+ * (History API — URL-də # işarəsi istifadə olunmur)
  *
  * Dəstəklənən dillər: az · en · ru · tr  (i18n/index.js)
  * Tema: gecə / gündüz rejimi (theme.js)
@@ -11,7 +12,7 @@ import {
   CATEGORIES, CATEGORY_GROUPS, STATUSES, FACULTY_OPTIONS, STUDY_LEVELS,
   PROCESS_STAGES, localizeUnit, localizeFaculty, getLevelLabel,
   getPriorityLabel, getStatusLabel, getHistoryTypeLabel, categoryUnitCanonical,
-  isAnonRecommended, PRIORITY_ORDER
+  isAnonRecommended, isAnonAllowed, PRIORITY_ORDER
 } from './constants.js';
 import {
   escapeHtml, formatDate, formatBytes, validateStep, validateAppeal,
@@ -37,7 +38,7 @@ const state = {
   route: 'home',
   apply: { step: 1, files: [], submitting: false, lastResult: null },
   track: {
-    tab: 'code', code: '', pin: '', appeal: null, attachments: [],
+    tab: 'code', code: '', appeal: null, attachments: [],
     open: false, busy: false, emailQuery: '', emailResults: []
   },
   chat: { open: false, busy: false, messages: [], aiUrl: '', aiOnline: null, escHandled: false }
@@ -59,28 +60,66 @@ function vibrate(ms = 10) {
 /* Router                                                              */
 /* ------------------------------------------------------------------ */
 
-function parseHash() {
-  const raw = (location.hash || '#/').replace(/^#/, '');
-  const path = raw.split('?')[0] || '/';
-  const params = new URLSearchParams(raw.split('?')[1] || '');
-  if (path.startsWith('/apply')) return { route: 'apply', params };
-  if (path.startsWith('/track')) return { route: 'track', params };
-  if (path.startsWith('/account')) return { route: 'account', params };
+const ROUTE_PATHS = { home: '/', apply: '/apply', track: '/track', account: '/account' };
+
+/** Cari URL-dən marşrut və parametrləri oxuyur (History API). */
+function parseLocation() {
+  const path = (location.pathname || '/').replace(/\/+$/, '') || '/';
+  const params = new URLSearchParams(location.search || '');
+  if (path === '/apply' || path.startsWith('/apply/')) return { route: 'apply', params };
+  if (path === '/track' || path.startsWith('/track/')) return { route: 'track', params };
+  if (path === '/account' || path.startsWith('/account/')) return { route: 'account', params };
   return { route: 'home', params };
 }
 
+/** Kohne #/... linklerini temiz URL-e cevirir (geri uygunluq). */
+function migrateLegacyHash() {
+  const raw = location.hash || '';
+  if (!raw || raw === '#') return;
+  if (!raw.startsWith('#/')) return;
+  const inner = raw.slice(1);
+  const [pathPart, query = ''] = inner.split('?');
+  const path = ROUTE_PATHS[{ '/': 'home', '/apply': 'apply', '/track': 'track', '/account': 'account' }[pathPart]] || '/';
+  history.replaceState(null, '', query ? `${path}?${query}` : path);
+}
+
 function navigate(route, params) {
-  const hash = { home: '#/', apply: '#/apply', track: '#/track', account: '#/account' }[route] || '#/';
-  if (location.hash !== hash) {
-    location.hash = params ? `${hash}?${params}` : hash;
-  } else {
+  const path = ROUTE_PATHS[route] || '/';
+  const url = params ? `${path}?${params}` : path;
+  const current = `${location.pathname}${location.search}`;
+  if (current !== url) {
+    history.pushState({ route }, '', url);
+  }
+  renderRoute();
+}
+
+/** Daxili linklər üçün SPA naviqasiyası (səhifə yenidən yüklənmir). */
+function handleInternalLinkClick(e) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest ? e.target.closest('a[href]') : null;
+  if (!a) return;
+  if (a.target && a.target !== '_self') return;
+  if (a.hasAttribute('download')) return;
+  const href = a.getAttribute('href') || '';
+  if (!href.startsWith('/') || href.startsWith('//')) return;
+  const url = new URL(href, location.origin);
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  const known = ['/', '/apply', '/track', '/account'];
+  if (!known.includes(path)) return;
+  e.preventDefault();
+  const target = `${path}${url.search}`;
+  if (target !== `${location.pathname}${location.search}`) {
+    history.pushState(null, '', target);
+    renderRoute();
+  } else if (state.route === 'home') {
     renderRoute();
   }
 }
 
 function renderRoute() {
-  const { route, params } = parseHash();
+  const { route, params } = parseLocation();
   state.route = route;
+  document.title = routeTitle(route);
 
   $$('.view').forEach((view) => {
     view.hidden = view.dataset.view !== route;
@@ -115,6 +154,17 @@ function renderRoute() {
 /* Mobil menyu                                                         */
 /* ------------------------------------------------------------------ */
 
+/** Səhifə başlığı (marşrut üzrə) */
+function routeTitle(route) {
+  const base = t('app.name');
+  const map = {
+    apply: t('nav.apply'),
+    track: t('nav.track'),
+    account: t('nav.account')
+  };
+  return map[route] ? `${map[route]} — ${base}` : base;
+}
+
 function closeMobileNav() {
   const nav = $('#main-nav');
   const toggle = $('#nav-toggle');
@@ -146,7 +196,7 @@ function initNav() {
 /* ------------------------------------------------------------------ */
 
 function initLang() {
-  $$('select[data-lang-select]').forEach((sel) => initLangSelect(sel));
+  $$('[data-lang-select]').forEach((sel) => initLangSelect(sel));
   applyTranslations(document);
   updateFooterCopy();
 }
@@ -164,12 +214,14 @@ function handleLangChange() {
   applyTranslations(document);
   updateFooterCopy();
   refreshFormSelects();
+  syncAnonAvailability();
   updateAnonRecommend();
   renderReview();
   renderRoutePreview();
   renderSavedAppeals();
   renderEmailResults();
   renderTrackResult();
+  document.title = routeTitle(state.route);
   renderChatSuggestions();
   updateChatModeBadge(state.chat.aiOnline);
   // Hesab bölməsi öz abunəsi vasitəsilə yenidən çəkilir (account.js)
@@ -258,6 +310,7 @@ function initApplyForm() {
   const categorySelect = $('#f-category');
   categorySelect.addEventListener('change', () => {
     renderRoutePreview();
+    syncAnonAvailability();
     updateAnonRecommend();
     saveDraft();
   });
@@ -348,7 +401,7 @@ function initApplyForm() {
   restoreDraft();
   updateStepper();
 
-  const catParam = new URLSearchParams((location.hash.split('?')[1] || '')).get('cat');
+  const catParam = new URLSearchParams(location.search || '').get('cat');
   if (catParam && CATEGORIES.some((c) => c.id === catParam)) {
     $('#f-category').value = catParam;
     $('#f-category').dispatchEvent(new Event('change'));
@@ -358,16 +411,40 @@ function initApplyForm() {
     const res = state.apply.lastResult;
     if (!res) return;
     state.track.code = res.code;
-    state.track.pin = res.pin;
     navigate('track');
     setTrackTab('code');
     const codeInput = $('#track-code');
-    const pinInput = $('#track-pin');
     if (codeInput) codeInput.value = res.code;
-    if (pinInput) pinInput.value = res.pin;
     $('#track-form')?.requestSubmit();
   });
   $('#success-new-btn')?.addEventListener('click', () => resetApply());
+}
+
+/** Kateqoriya anonim müraciətə imkan verirmi? — radio kartını uyğunlaşdırır */
+function syncAnonAvailability() {
+  const cat = $('#f-category')?.value || '';
+  const allowed = isAnonAllowed(cat);
+  const anonRadio = $('#f-type-anon');
+  const anonOpt = $('#type-option-anon');
+  const blockedNote = $('#anon-blocked');
+
+  if (anonOpt) {
+    anonOpt.classList.toggle('is-disabled', !allowed);
+    anonOpt.setAttribute('aria-disabled', String(!allowed));
+  }
+  if (anonRadio) {
+    anonRadio.disabled = !allowed;
+    if (!allowed && anonRadio.checked) {
+      const namedRadio = $('#f-type-named');
+      if (namedRadio) namedRadio.checked = true;
+    }
+  }
+  if (blockedNote) blockedNote.hidden = allowed || !cat;
+  if (!allowed) {
+    const errEl = document.getElementById('f-type-error');
+    if (errEl) errEl.textContent = '';
+  }
+  return allowed;
 }
 
 /** Adlı / anonim seçimini UI ilə sinxronlaşdırır */
@@ -399,7 +476,7 @@ function updateAnonRecommend() {
   if (!box) return;
   const cat = $('#f-category')?.value || '';
   const isAnon = Boolean($('#f-type-anon')?.checked);
-  box.hidden = !(cat && isAnonRecommended(cat) && !isAnon);
+  box.hidden = !(cat && isAnonRecommended(cat) && !isAnon && isAnonAllowed(cat));
 }
 
 function renderAttachmentList() {
@@ -573,6 +650,10 @@ async function submitAppeal() {
     updateStepper();
     renderReview();
     showFieldErrors(form, errors);
+    if (errors.anonymous) {
+      const errEl = document.getElementById('f-type-error');
+      if (errEl) errEl.textContent = errors.anonymous;
+    }
     showToast(t('apply.checkFields'), 'error');
     return;
   }
@@ -598,7 +679,7 @@ async function submitAppeal() {
       user_agent: navigator.userAgent.slice(0, 200)
     };
 
-    const { appeal, pin } = await createAppeal(payload);
+    const { appeal } = await createAppeal(payload);
 
     const uploaded = [];
     for (const file of state.apply.files) {
@@ -614,14 +695,14 @@ async function submitAppeal() {
       await saveAppeal(appeal);
     }
 
-    saveLocalAppeal({ code: appeal.code, pin, subject: appeal.subject, created_at: appeal.created_at });
+    saveLocalAppeal({ code: appeal.code, subject: appeal.subject, created_at: appeal.created_at });
     // Giriş edilmiş istifadəçi üçün müraciəti hesaba bağlayırıq (RLS: yalnız öz id-si)
     try {
       const auth = getAuthState();
       if (auth?.user && auth.user.id) await linkAppealToUser(auth.user.id, appeal.code);
     } catch { /* əlaqə yaradılmadısa əsas axın davam edir */ }
 
-    state.apply.lastResult = { code: appeal.code, pin };
+    state.apply.lastResult = { code: appeal.code };
     state.apply.files = [];
     renderAttachmentList();
     clearDraft();
@@ -629,7 +710,6 @@ async function submitAppeal() {
     const success = $('#apply-success');
     if (success) {
       $('#success-code').textContent = appeal.code;
-      $('#success-pin').textContent = pin;
       success.hidden = false;
       form.hidden = true;
       $('#apply-stepper').hidden = true;
@@ -722,7 +802,7 @@ function initTrack() {
     if (!btn) return;
     const code = btn.dataset.emailAppeal;
     const found = (state.track.emailResults || []).find((a) => a.code === code);
-    if (found) openTrackedAppeal(found, { pin: '', save: false });
+    if (found) openTrackedAppeal(found, { save: false });
   });
 
   const list = $('#saved-list');
@@ -738,9 +818,8 @@ function initTrack() {
       const item = e.target.closest('[data-saved-code]');
       if (!item) return;
       const codeInput = $('#track-code');
-      const pinInput = $('#track-pin');
       if (codeInput) codeInput.value = item.dataset.savedCode;
-      if (pinInput) pinInput.value = item.dataset.savedPin;
+      state.track.code = item.dataset.savedCode;
       setTrackTab('code');
       runTrackLookup();
     });
@@ -792,7 +871,7 @@ function renderSavedAppeals() {
   wrap.hidden = saved.length === 0;
   list.innerHTML = saved.map((s) => `
     <div class="saved-item">
-      <button type="button" class="saved-open" data-saved-code="${escapeHtml(s.code)}" data-saved-pin="${escapeHtml(s.pin)}">
+      <button type="button" class="saved-open" data-saved-code="${escapeHtml(s.code)}">
         <span class="saved-icon"><i class="fa-solid fa-file-lines" aria-hidden="true"></i></span>
         <span class="saved-body">
           <strong>${escapeHtml(s.code)}</strong>
@@ -858,15 +937,13 @@ async function runEmailLookup() {
 }
 
 /** Tapılmış müraciəti izləmə nəticəsində göstərir */
-async function openTrackedAppeal(appeal, { pin = '', save = false } = {}) {
+async function openTrackedAppeal(appeal, { save = false } = {}) {
   state.track.code = appeal.code;
-  state.track.pin = pin;
   state.track.appeal = appeal;
   state.track.open = true;
-  if (save && pin) {
+  if (save) {
     saveLocalAppeal({
       code: appeal.code,
-      pin,
       subject: appeal.subject,
       created_at: appeal.created_at
     });
@@ -883,11 +960,9 @@ async function openTrackedAppeal(appeal, { pin = '', save = false } = {}) {
 
 async function runTrackLookup() {
   const codeInput = $('#track-code');
-  const pinInput = $('#track-pin');
   const errEl = $('#track-error');
   const btn = $('#track-submit');
   const code = (codeInput?.value || '').trim().toUpperCase();
-  const pin = (pinInput?.value || '').trim();
 
   if (errEl) errEl.textContent = '';
   if (!code) {
@@ -895,21 +970,21 @@ async function runTrackLookup() {
     codeInput?.focus();
     return;
   }
-  if (!/^\d{6}$/.test(pin)) {
-    if (errEl) errEl.textContent = t('track.errors.pinReq');
-    pinInput?.focus();
+  if (!/^BDU-\d{4}-[A-Z0-9]{6}$/.test(code)) {
+    if (errEl) errEl.textContent = t('track.errors.codeFormat');
+    codeInput?.focus();
     return;
   }
 
   setLoading(btn, true);
   try {
-    const res = await verifyAppealAccess(code, pin);
+    const res = await verifyAppealAccess(code);
     if (!res.ok) {
       if (errEl) errEl.textContent = res.reason || t('track.failed');
       $('#track-result').hidden = true;
       return;
     }
-    await openTrackedAppeal(res.appeal, { pin, save: true });
+    await openTrackedAppeal(res.appeal, { save: true });
   } catch (err) {
     if (errEl) errEl.textContent = err?.message || t('track.failed');
   } finally {
@@ -983,13 +1058,9 @@ function renderTrackResult() {
   // Prosesin təfərrüatı
   renderProcessDetails(appeal, status);
 
-  // Açarlar
+  // Müraciət kodu
   const keyCode = $('#track-key-code');
-  const keyPin = $('#track-key-pin');
-  const noPin = $('#track-keys-nopin');
   if (keyCode) keyCode.textContent = appeal.code;
-  if (keyPin) keyPin.textContent = state.track.pin || '—';
-  if (noPin) noPin.hidden = Boolean(state.track.pin);
 
   // Təfərrüatlar
   const details = [
@@ -1444,7 +1515,8 @@ function init() {
   initAttachmentLinks();
   initFooterYear();
 
-  window.addEventListener('hashchange', renderRoute);
+  window.addEventListener('popstate', renderRoute);
+  document.addEventListener('click', handleInternalLinkClick);
 
   // Dil dəyişəndə bütün dinamik mətnləri yenilə
   onLangChange(() => handleLangChange());
@@ -1460,12 +1532,12 @@ function init() {
   });
   updateAccountIndicator();
 
+  // Köhnə #/ linklərini təmiz URL-ə çevir (geri uyğunluq)
+  migrateLegacyHash();
+
   // Şifrə bərpası / e-poçt təsdiqi linkindən qayıdış
-  if (handleAuthRedirect()) {
-    renderRoute();
-  } else {
-    renderRoute();
-  }
+  handleAuthRedirect();
+  renderRoute();
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {

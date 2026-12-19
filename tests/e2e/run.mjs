@@ -92,12 +92,12 @@ try {
   await page.click('#chat-close');
 
   // 2) Forma (3 addım)
-  await page.goto(`${BASE}/#/apply`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE}/apply`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#apply-form', { timeout: 5000 });
   const stepperCount = await page.locator('#apply-stepper li').count();
   check('Form: 3 addımlıq stepper', stepperCount === 3, `${stepperCount}`);
   const optgroups = await page.locator('#f-category optgroup').count();
-  check('Form: kateqoriyalar qruplarla', optgroups === 5, `${optgroups}`);
+  check('Form: kateqoriyalar qruplarla', optgroups === 6, `${optgroups}`);
 
   await page.click('[data-next="2"]');
   const catErr = (await page.locator('#f-category-error').textContent()) || '';
@@ -112,8 +112,8 @@ try {
   await page.waitForSelector('.form-step[data-step="2"]:not([hidden])');
 
   // Əlaqə addımı: anonim (görünən açar düyməsinə kliklənir)
-  await page.click('label[for="f-anonymous"] .switch-text');
-  await page.waitForFunction(() => document.querySelector('#f-anonymous')?.checked === true, null, { timeout: 5000 });
+  await page.check('#f-type-anon');
+  await sleep(200);
   const namedHidden = await page.locator('#named-fields').isHidden();
   check('Form: anonim seçimində əlaqə sahələri gizlənir', namedHidden);
   await page.check('#f-consent');
@@ -125,17 +125,15 @@ try {
   await page.click('#submit-appeal');
   await page.waitForSelector('#apply-success:not([hidden])', { timeout: 25000 });
   const code = ((await page.locator('#success-code').textContent()) || '').trim();
-  const pin = ((await page.locator('#success-pin').textContent()) || '').trim();
-  check('Form: göndərmə kodu və PIN', /^BDU-\d{4}-[A-Z0-9]{6}$/.test(code) && /^\d{6}$/.test(pin), `${code} / ${pin}`);
+  check('Form: göndərmə kodu', /^BDU-\d{4}-[A-Z0-9]{6}$/.test(code), code);
 
   // 3) İzləmə
-  await page.goto(`${BASE}/#/track`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE}/track`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#saved-appeals:not([hidden])', { timeout: 5000 });
   const savedCount = await page.locator('#saved-list .saved-item').count();
   check('İzləmə: cihazda saxlanan müraciətlər görünür', savedCount >= 1, `${savedCount}`);
 
   await page.fill('#track-code', code);
-  await page.fill('#track-pin', pin);
   await page.click('#track-submit');
   await page.waitForSelector('#track-result:not([hidden])', { timeout: 20000 });
   const badge = ((await page.locator('#track-status-badge').textContent()) || '').trim();
@@ -145,7 +143,7 @@ try {
   const processText = (await page.locator('#track-process').textContent()) || '';
   check('İzləmə: mərhələ təsvirləri var', processText.includes('Qeydiyyat') && processText.includes('Baxılma'));
   const keysText = (await page.locator('#track-keys').textContent()) || '';
-  check('İzləmə: PIN və kod aşağıdakı blokda', keysText.includes(code) && keysText.includes(pin));
+  check('İzləmə: kod aşağıdakı blokda', keysText.includes(code));
 
   // 4) Çatbot: yerli rejim (AI ünvanı əlçatmazdır)
   await page.evaluate(() => localStorage.setItem('bdu_ai_url', 'http://127.0.0.1:9'));
@@ -207,10 +205,8 @@ try {
   // Ayarlar: AI ünvanı bölməsi
   await admin.keyboard.press('Escape');
   await admin.waitForSelector('#detail-modal', { state: 'hidden', timeout: 5000 });
-  await admin.click('[data-admin-nav="settings"] .label, [data-admin-nav="settings"]');
-  await admin.waitForSelector('#s-ai-url', { timeout: 5000 });
-  const aiUrlVisible = await admin.locator('#s-ai-url').isVisible();
-  check('Admin: Ayarlarda AI servis ünvanı sahəsi', aiUrlVisible);
+  const settingsNav = await admin.locator('[data-admin-nav="settings"]').count();
+  check('Admin: Ayarlar bölməsi yoxdur', settingsNav === 0);
 
   check('JS xətası yoxdur (public)', errors.length === 0, errors.slice(0, 3).join(' | '));
   check('JS xətası yoxdur (admin)', adminErrors.length === 0, adminErrors.slice(0, 3).join(' | '));
