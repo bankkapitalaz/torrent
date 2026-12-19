@@ -175,6 +175,13 @@ export const ru = {
   'apply.errors.fileSize': 'Файл «{name}» больше 5 МБ.',
   'apply.errors.fileEmpty': 'Файл «{name}» пуст.',
 
+  'apply.aiCatSuggest': 'Предложение ИИ',
+  'apply.aiCatAccept': 'Принять предложение',
+  'apply.aiCatReject': 'Показать другой вариант',
+  'apply.aiCatExhausted': 'Все подходящие категории показаны — выберите нужную из списка.',
+  'apply.aiTplLabel': 'Готовые шаблоны по теме',
+  'apply.aiTplApply': 'Вставить шаблон',
+  
   /* ---------- Список проверки ---------- */
   'review.category': 'Категория',
   'review.subject': 'Тема',

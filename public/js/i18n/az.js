@@ -175,6 +175,13 @@ export const az = {
   'apply.errors.fileSize': '«{name}» faylı 5 MB-dan böyükdür.',
   'apply.errors.fileEmpty': '«{name}» boş fayldır.',
 
+  'apply.aiCatSuggest': 'AI təklifi',
+  'apply.aiCatAccept': 'Təklifi qəbul et',
+  'apply.aiCatReject': 'Digər variantı göstər',
+  'apply.aiCatExhausted': 'Bütün uyğun kateqoriyalar göstərildi — siyahıdan özünüz seçin.',
+  'apply.aiTplLabel': 'Mövzuya uyğun hazır şablonlar',
+  'apply.aiTplApply': 'Şablonu əlavə et',
+  
   /* ---------- Yoxlama cədvəli ---------- */
   'review.category': 'Kateqoriya',
   'review.subject': 'Mövzu',

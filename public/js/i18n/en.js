@@ -175,6 +175,13 @@ export const en = {
   'apply.errors.fileSize': 'The file «{name}» is larger than 5 MB.',
   'apply.errors.fileEmpty': 'The file «{name}» is empty.',
 
+  'apply.aiCatSuggest': 'AI suggestion',
+  'apply.aiCatAccept': 'Accept suggestion',
+  'apply.aiCatReject': 'Show another option',
+  'apply.aiCatExhausted': 'All matching categories have been shown — please choose one from the list.',
+  'apply.aiTplLabel': 'Ready templates for your topic',
+  'apply.aiTplApply': 'Insert template',
+  
   /* ---------- Review list ---------- */
   'review.category': 'Category',
   'review.subject': 'Subject',

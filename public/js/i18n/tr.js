@@ -175,6 +175,13 @@ export const tr = {
   'apply.errors.fileSize': '«{name}» dosyası 5 MB’dan büyük.',
   'apply.errors.fileEmpty': '«{name}» boş dosya.',
 
+  'apply.aiCatSuggest': 'AI önerisi',
+  'apply.aiCatAccept': 'Öneriyi kabul et',
+  'apply.aiCatReject': 'Başka seçenek göster',
+  'apply.aiCatExhausted': 'Uygun tüm kategoriler gösterildi — lütfen listeden seçin.',
+  'apply.aiTplLabel': 'Konuya uygun hazır şablonlar',
+  'apply.aiTplApply': 'Şablonu ekle',
+  
   /* ---------- Kontrol listesi ---------- */
   'review.category': 'Kategori',
   'review.subject': 'Konu',

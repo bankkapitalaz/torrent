@@ -295,7 +295,229 @@ function renderRoutePreview() {
     preview.innerHTML = '';
   }
 }
+/* ------------------------------------------------------------------ */
+/* AI KATEQORİYA TƏKLİFİ (✓ / ✕) VƏ HAZIR ŞABLONLAR                    */
+/* ------------------------------------------------------------------ */
 
+const AI_TEMPLATES_BY_CAT = {
+  'ders-cedveli': [
+    'Dərs cədvəlində uyğunsuzluq — [qrup/fənn]',
+    'Auditoriya dəyişikliyi və davamiyyət qeydi'
+  ],
+  'imtahan': [
+    'İmtahan nəticəsi və apellyasiya müraciəti',
+    'Semestr imtahanı cədvəli ilə bağlı sorğu'
+  ],
+  'tedris': [
+    'Tədris planı və akademik qeydlərlə bağlı müraciət',
+    'Fənn seçimi və kredit məsələsi'
+  ],
+  'it': [
+    'Portal / şəxsi kabinet giriş xətası',
+    'Elektron xidmətlər və universitet Wi-Fi problemi'
+  ],
+  'tehsil-haqqi': [
+    'Təhsil haqqı ödənişinin sistemdə görünməməsi',
+    'Ödəniş qəbizi və müqavilə üzrə dəqiqləşdirmə'
+  ],
+  'sened': [
+    'Tələbə arayışının verilməsi barədə müraciət',
+    'Rəsmi sənədin təsdiqi və təqdim olunması'
+  ],
+  'diger': [
+    'Ümumi müraciət və məlumatlandırma sorğusu'
+  ]
+};
+
+const aiSuggestState = {
+  rejectedIds: new Set(),
+  candidates: [],
+  currentIndex: 0,
+  timer: null
+};
+
+function scoreCategoriesForText(query) {
+  const q = (query || '').toLowerCase();
+  if (q.trim().length < 3) return [];
+  const words = q.split(/[^a-zəüöğçşıi0-9]+/i).filter((w) => w.length > 2);
+
+  return CATEGORIES
+    .map((cat) => {
+      const hay = `${cat.id} ${cat.label} ${cat.hint || ''} ${cat.unit || ''}`.toLowerCase();
+      let score = 0;
+      for (const w of words) {
+        if (hay.includes(w)) score += 2;
+      }
+      if (/cədvəl|cedvel|saat|dərs|ders|qrup/.test(q) && cat.id === 'ders-cedveli') score += 5;
+      if (/imtahan|bal|qiymət|apellyasiya/.test(q) && cat.id === 'imtahan') score += 5;
+      if (/ödəniş|odenis|haqq|hesab|qəbz/.test(q) && cat.id === 'tehsil-haqqi') score += 5;
+      if (/arayış|arayis|transkript|sənəd|sened/.test(q) && (cat.id === 'sened' || cat.id === 'akademik-senedler')) score += 5;
+      if (/portal|şifrə|sifre|login|internet|wifi|sayt/.test(q) && cat.id === 'it') score += 5;
+      return { cat, score };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((x) => x.cat);
+}
+
+function ensureAiAssistContainers() {
+  const catSelect = $('#f-category');
+  const subjInput = $('#f-subject');
+  let catBox = $('#ai-cat-suggest');
+  if (!catBox && catSelect?.parentElement) {
+    catBox = document.createElement('div');
+    catBox.id = 'ai-cat-suggest';
+    catBox.className = 'ai-suggest-box';
+    catBox.hidden = true;
+    catSelect.parentElement.appendChild(catBox);
+  }
+  let tplBox = $('#ai-tpl-suggest');
+  if (!tplBox && subjInput?.parentElement) {
+    tplBox = document.createElement('div');
+    tplBox.id = 'ai-tpl-suggest';
+    tplBox.className = 'ai-tpl-box';
+    tplBox.hidden = true;
+    subjInput.parentElement.appendChild(tplBox);
+  }
+  return { catBox, tplBox };
+}
+
+function renderAiCategorySuggestion() {
+  const { catBox } = ensureAiAssistContainers();
+  if (!catBox) return;
+
+  const pool = aiSuggestState.candidates.filter((c) => !aiSuggestState.rejectedIds.has(c.id));
+  const currentCat = pool[0] || null;
+
+  if (!aiSuggestState.candidates.length) {
+    catBox.hidden = true;
+    catBox.innerHTML = '';
+    return;
+  }
+
+  if (!currentCat) {
+    catBox.hidden = false;
+    catBox.innerHTML = `<span class="muted small">${escapeHtml(t('apply.aiCatExhausted'))}</span>`;
+    return;
+  }
+
+  catBox.hidden = false;
+  catBox.innerHTML = `
+    <span class="ai-suggest-label">${escapeHtml(t('apply.aiCatSuggest'))}: <strong>${escapeHtml(currentCat.label)}</strong></span>
+    <span class="ai-suggest-actions">
+      <button type="button" class="btn-mini btn-accept" data-ai-cat-accept="${escapeHtml(currentCat.id)}" title="${escapeHtml(t('apply.aiCatAccept'))}" aria-label="${escapeHtml(t('apply.aiCatAccept'))}">✓</button>
+      <button type="button" class="btn-mini btn-reject" data-ai-cat-reject="${escapeHtml(currentCat.id)}" title="${escapeHtml(t('apply.aiCatReject'))}" aria-label="${escapeHtml(t('apply.aiCatReject'))}">✕</button>
+    </span>
+  `;
+}
+
+function renderAiTemplates() {
+  const { tplBox } = ensureAiAssistContainers();
+  if (!tplBox) return;
+
+  const catId = $('#f-category')?.value || 'diger';
+  const subjVal = ($('#f-subject')?.value || '').trim();
+  const list = AI_TEMPLATES_BY_CAT[catId] || AI_TEMPLATES_BY_CAT.diger;
+
+  if (!subjVal && !$('#f-category')?.value) {
+    tplBox.hidden = true;
+    tplBox.innerHTML = '';
+    return;
+  }
+
+  tplBox.hidden = false;
+  tplBox.innerHTML = `
+    <div class="ai-tpl-title">${escapeHtml(t('apply.aiTplLabel'))}</div>
+    <div class="ai-tpl-chips">
+      ${list.map((tpl) => `
+        <button type="button" class="chip ai-tpl-chip" data-ai-tpl="${escapeHtml(tpl)}">${escapeHtml(tpl)}</button>
+      `).join('')}
+    </div>
+  `;
+}
+
+function scheduleAiSuggestions() {
+  clearTimeout(aiSuggestState.timer);
+  aiSuggestState.timer = setTimeout(() => {
+    const subj = $('#f-subject')?.value || '';
+    const desc = $('#f-description')?.value || '';
+    aiSuggestState.candidates = scoreCategoriesForText(`${subj} ${desc}`);
+    renderAiCategorySuggestion();
+    renderAiTemplates();
+  }, 350);
+}
+
+function initApplyAiAssist() {
+  const form = $('#apply-form');
+  if (!form) return;
+  ensureAiAssistContainers();
+
+  $('#f-subject')?.addEventListener('input', scheduleAiSuggestions);
+  $('#f-description')?.addEventListener('input', scheduleAiSuggestions);
+  $('#f-category')?.addEventListener('change', renderAiTemplates);
+
+  form.addEventListener('click', (e) => {
+    const acceptBtn = e.target.closest('[data-ai-cat-accept]');
+    if (acceptBtn) {
+      const catId = acceptBtn.dataset.aiCatAccept;
+      const select = $('#f-category');
+      if (select && catId) {
+        select.value = catId;
+        select.dispatchEvent(new Event('change'));
+      }
+      aiSuggestState.candidates = [];
+      renderAiCategorySuggestion();
+      return;
+    }
+
+    const rejectBtn = e.target.closest('[data-ai-cat-reject]');
+    if (rejectBtn) {
+      const catId = rejectBtn.dataset.aiCatReject;
+      if (catId) aiSuggestState.rejectedIds.add(catId);
+      renderAiCategorySuggestion();
+      return;
+    }
+
+    const tplBtn = e.target.closest('[data-ai-tpl]');
+    if (tplBtn) {
+      const tpl = tplBtn.dataset.aiTpl || '';
+      const subj = $('#f-subject');
+      const desc = $('#f-description');
+      if (subj) {
+        subj.value = tpl;
+        subj.dispatchEvent(new Event('input'));
+      }
+      if (desc && !desc.value.trim()) {
+        desc.value = `${tpl}. Ətraflı məlumat: `;
+        desc.dispatchEvent(new Event('input'));
+      }
+      saveDraft();
+    }
+  });
+}
+
+window.BDU_APPLY_PREFILL = function ({ category, subject, description } = {}) {
+  navigate('apply');
+  state.apply.step = 1;
+  updateStepper();
+  const select = $('#f-category');
+  if (select && category) {
+    const exists = CATEGORIES.some((c) => c.id === category);
+    select.value = exists ? category : 'diger';
+    select.dispatchEvent(new Event('change'));
+  }
+  const subj = $('#f-subject');
+  if (subj && subject) {
+    subj.value = subject;
+    subj.dispatchEvent(new Event('input'));
+  }
+  const desc = $('#f-description');
+  if (desc && description) {
+    desc.value = description;
+    desc.dispatchEvent(new Event('input'));
+  }
+  saveDraft();
+};
 function initApplyForm() {
   fillCategorySelect();
   fillSelect(
@@ -404,6 +626,8 @@ function initApplyForm() {
   form.addEventListener('change', saveDraft);
 
   restoreDraft();
+  initApplyAiAssist();
+  renderAiTemplates();
   updateStepper();
 
   const catParam = new URLSearchParams(location.search || '').get('cat');
@@ -630,7 +854,6 @@ function restoreDraft() {
   }
   if (draft.category) $('#f-category').dispatchEvent(new Event('change'));
   $('#f-subject')?.dispatchEvent(new Event('input'));
-  $('#f-description')?.dispatchEvent(new Event('input'));
 }
 
 function clearDraft() {
