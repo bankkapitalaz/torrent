@@ -80,6 +80,17 @@ Statik sayt **Supabase** ilə tam inteqrasiya olunub (publishable açar, supabas
 - **Cavabı e-poçtla göndərmə**: «Rəsmi cavab» yazarkən «Cavabı müraciətçinin e-poçtuna da göndər» qutusu (yalnız e-poçtu olan adlı müraciətlərdə). Göndərmə AI servisinin `POST /send-reply` endpoint-i ilə SMTP üzərindən aparılır
 - **Ayarlar**: AI servisinin ünvanı (yadda saxla + bağlantını yoxla), storage məlumatı, JSON/CSV ixrac
 
+## v3.4.0 — Loqo, hero şəkli, admin panel və AI düzəlişləri (2026-12-19)
+
+- **Çatbot loqosu**: robot maskotu (`public/img/chatbot-logo-*.png` — şəffaf fonlu 512/256/128/96) launcher düyməsində və çat başlığındaki avatar yerinə qoyuldu.
+- **«Yerli baza» mətnləri silindi**: `chat.badge.*`, `chat.fromLocal`, `chat.errorAI`, `admin.settings.aiEmpty/aiUrlHint/aiUrlCleared` — 4 dildə (az/en/ru/tr) yenidən yazıldı.
+- **Hero fonu**: BDU binasının şəkli (`bdu-building-480/720/1100/1600.jpg`) tünd pərdəli, tam responsiv fon kimi (`.hero--photo`, 4 breakpoint + gecə rejimi).
+- **Admin panel**: keş TTL 5 dəq → 1 dəq; 20 san. avtomatik real-vaxt sinxronizasiya (tab görünəndə + focus); cavab sahəsi modal açılışında təmizlənir (əvvəlki mətni növbəti müraciətə keçmirdi); cədvəldə təkrarlanan kateqoriya sətri silindi.
+- **Sıralama**: `sortAppeals()` etibarsız tarixlərə davamlı (NaN-safe) — «ən yeni» sıralaması düzgün işləyir.
+- **AI limit**: AI Yazı Köməkçisi nəticəni sahə həddinə (120/4000/5000) söz sərhədində kəsir, xəta əvəzinə xəbərdarlıq göstərir.
+- **Gemini açarı**: `config.js` env-dən oxuma çıxarıldı — açar yalnız admin paneldən (Supabase `settings/app.json`).
+- **İzləmə**: «Kodu itirdiniz?» düyməsi e-poçt tabına keçid; e-poçt axtarışı telefon nömrəsini də qəbul edir.
+
 ## v3.3.1 — Sabitlik və AI düzəlişləri (2026-12-19)
 
 - **Saytın çökməsi (Not Found / boş səhifə) düzəldildi**: `public/js/app.js` faylında pozulmuş `renderAiTemplates()` bloku (artıq `tplBox` kodu) və `tplBtn` emalındakı təyin olunmamış `desc` dəyişəni təmizləndi — modul yüklənirdi, amma bütün tətbiq (`init()`) işə düşmürdü, nəticədə dil seçicisi, forma və naviqasiya işləmirdi.

@@ -1504,3 +1504,56 @@ table.data .td-due small { display: block; color: var(--muted); font-size: .74re
 .ai-card-head h3 { margin: 0; }
 :root[data-theme="dark"] .writer-op.is-active { background: #1f6a9e; border-color: #1f6a9e; }
 :root[data-theme="dark"] .ai-qa-user .ai-qa-bubble { background: #1f6a9e; border-color: #1f6a9e; }
+
+/* ==========================================================================
+   HERO FOTO FONU (BDU binası) — bütün cihazlara uyğun, tünd pərdəli
+   ========================================================================== */
+
+.hero--photo {
+  background:
+    linear-gradient(180deg, rgba(9, 31, 49, .88) 0%, rgba(13, 46, 70, .80) 50%, rgba(10, 36, 56, .92) 100%),
+    url('/img/bdu-building-1100.jpg') center 42% / cover no-repeat;
+}
+@media (max-width: 767px) {
+  .hero--photo {
+    background:
+      linear-gradient(180deg, rgba(9, 31, 49, .90) 0%, rgba(13, 46, 70, .84) 50%, rgba(10, 36, 56, .94) 100%),
+      url('/img/bdu-building-720.jpg') center 45% / cover no-repeat;
+  }
+}
+@media (max-width: 479px) {
+  .hero--photo {
+    background:
+      linear-gradient(180deg, rgba(9, 31, 49, .92) 0%, rgba(13, 46, 70, .86) 50%, rgba(10, 36, 56, .95) 100%),
+      url('/img/bdu-building-480.jpg') center 45% / cover no-repeat;
+  }
+}
+@media (min-width: 1400px) {
+  .hero--photo {
+    background:
+      linear-gradient(180deg, rgba(9, 31, 49, .86) 0%, rgba(13, 46, 70, .78) 50%, rgba(10, 36, 56, .90) 100%),
+      url('/img/bdu-building-1600.jpg') center 42% / cover no-repeat;
+  }
+}
+:root[data-theme="dark"] .hero--photo {
+  background:
+    linear-gradient(180deg, rgba(6, 20, 32, .92) 0%, rgba(10, 34, 52, .86) 50%, rgba(7, 24, 38, .95) 100%),
+    url('/img/bdu-building-1100.jpg') center 42% / cover no-repeat;
+}
+.hero--photo::after { display: none; }
+
+/* ==========================================================================
+   ÇATBOT LOQOSU (şəkil) + kiçik təmizliklər
+   ========================================================================== */
+
+.chat-launcher {
+  background: var(--card); border: 1px solid var(--line); padding: 0; overflow: hidden;
+}
+.chat-launcher:hover, .chat-launcher.is-open { background: var(--blue-50); }
+.chat-launcher-img { width: 100%; height: 100%; object-fit: contain; display: block; transform: scale(1.04); pointer-events: none; }
+.chat-avatar { background: rgba(255, 255, 255, .92); overflow: hidden; border: 1px solid rgba(255, 255, 255, .5); }
+.chat-avatar img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.chat-launcher-badge { z-index: 2; }
+
+.track-lost { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.track-lost .btn-link { font-size: .84rem; }

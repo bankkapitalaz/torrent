@@ -362,12 +362,20 @@ export function filterAppeals(appeals, filters = {}) {
 
 export function sortAppeals(appeals, sort = 'newest') {
   const list = [...(appeals || [])];
-  const byCreatedDesc = (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at);
+  const toTs = (value) => {
+    const ts = Date.parse(value || '');
+    return Number.isNaN(ts) ? 0 : ts;
+  };
+  const created = (a) => toTs(a.created_at) || toTs(a.updated_at);
+  const byCreatedDesc = (a, b) => (created(b) - created(a)) || String(b.code || '').localeCompare(String(a.code || ''));
   switch (sort) {
     case 'oldest':
-      return list.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+      return list.sort((a, b) => (created(a) - created(b)) || String(a.code || '').localeCompare(String(b.code || '')));
     case 'updated':
-      return list.sort((a, b) => Date.parse(b.updated_at || b.created_at) - Date.parse(a.updated_at || a.created_at));
+      return list.sort((a, b) => {
+        const diff = (toTs(b.updated_at) || created(b)) - (toTs(a.updated_at) || created(a));
+        return diff !== 0 ? diff : byCreatedDesc(a, b);
+      });
     case 'priority':
       return list.sort((a, b) => {
         const diff = (PRIORITY_RANK[b.priority] || 1) - (PRIORITY_RANK[a.priority] || 1);

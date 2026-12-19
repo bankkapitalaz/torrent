@@ -11,6 +11,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" as="image" href="/img/bdu-building-1100.jpg" fetchpriority="high">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css">
   <link rel="stylesheet" href="/css/styles.css">
@@ -52,7 +53,7 @@
 
   <main id="main">
     <section class="view" id="view-home" data-view="home">
-      <div class="hero">
+      <div class="hero hero--photo">
         <div class="container hero-inner">
           <div class="hero-copy">
             <span class="eyebrow"><i class="fa-solid fa-building-columns" aria-hidden="true"></i> <span data-i18n="home.eyebrow">Bakı Dövlət Universiteti</span></span>
@@ -465,6 +466,7 @@
               <label for="track-code" data-i18n="track.code">Müraciət kodu</label>
               <input type="text" id="track-code" name="code" data-i18n-placeholder="track.codePh" placeholder="BDU-2026-ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
               <p class="hint" data-i18n="track.codeHint">Kodu müraciət göndərildikdə aldığınız ekranda görə bilərsiniz.</p>
+              <p class="hint track-lost"><span data-i18n="track.codeLost">Kodu itirmisiniz?</span> <button type="button" class="btn-link" id="track-goto-email" data-i18n="track.codeLostBtn">E-poçt ilə tap</button></p>
             </div>
             <p class="field-error" id="track-error" role="alert"></p>
             <div class="form-actions">
@@ -584,7 +586,7 @@
 
   <div class="chatbot" id="chatbot">
     <button class="chat-launcher" id="chat-launcher" type="button" data-i18n-aria-label="chat.launcher" aria-label="AI köməkçini aç" aria-expanded="false" aria-controls="chat-panel">
-      <i class="fa-solid fa-robot" aria-hidden="true"></i>
+      <img class="chat-launcher-img" src="/img/chatbot-logo-128.png" alt="" width="46" height="46" decoding="async">
       <span class="chat-launcher-badge" id="chat-launcher-badge" hidden></span>
     </button>
 
@@ -594,10 +596,10 @@
           <i class="fa-solid fa-grip-vertical" aria-hidden="true"></i>
         </button>
         <div class="chat-title">
-          <span class="chat-avatar"><i class="fa-solid fa-robot" aria-hidden="true"></i></span>
+          <span class="chat-avatar"><img src="/img/chatbot-logo-96.png" alt="" width="36" height="36" decoding="async"></span>
           <div>
             <strong data-i18n="chat.title">BDU AI köməkçi</strong>
-            <small id="chat-mode-badge" class="chat-mode" data-i18n="chat.badge.connecting">Bağlanır…</small>
+            <small id="chat-mode-badge" class="chat-mode" data-i18n="chat.badge.connecting">Hazırlanır…</small>
           </div>
         </div>
         <div class="chat-header-actions">

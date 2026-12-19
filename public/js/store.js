@@ -470,7 +470,8 @@ export function resolveAiBaseUrl(settings) {
  */
 export function resolveGeminiConfig(settings) {
   const s = settings && typeof settings === 'object' ? settings : {};
-  const apiKey = String(s.gemini_api_key || CONFIG.gemini.apiKey || '').trim();
+  // API açarı YALNIZ admin paneldən (Supabase settings/app.json) götürülür.
+  const apiKey = String(s.gemini_api_key || '').trim();
   const model = String(s.gemini_model || CONFIG.gemini.model || '').trim();
   return { apiKey, model, timeoutMs: CONFIG.gemini.timeoutMs || 30000 };
 }
@@ -624,10 +625,19 @@ export async function pingAi(baseUrl) {
 export async function searchAppealsByEmail(email) {
   const target = String(email || '').trim().toLowerCase();
   if (!target) return [];
+  const digits = target.replace(/\D/g, '');
+  const isPhoneQuery = !target.includes('@') && digits.length >= 7;
   const { appeals } = await getAllAppeals();
   return appeals
-    .filter((a) => !a.anonymous && String(a.email || '').trim().toLowerCase() === target)
-    .sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at));
+    .filter((a) => {
+      if (a.anonymous) return false;
+      if (isPhoneQuery) {
+        const phone = String(a.phone || '').replace(/\D/g, '');
+        return Boolean(phone) && (phone === digits || phone.endsWith(digits) || digits.endsWith(phone));
+      }
+      return String(a.email || '').trim().toLowerCase() === target;
+    })
+    .sort((x, y) => (Date.parse(y.created_at) || 0) - (Date.parse(x.created_at) || 0));
 }
 
 /**

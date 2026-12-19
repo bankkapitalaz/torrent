@@ -57,6 +57,7 @@ const state = {
   appeals: [],
   loadedAt: null,
   loading: false,
+  pendingReload: false,
   failed: [],
   filters: {
     query: '', status: 'all', category: 'all', priority: 'all',
@@ -84,7 +85,7 @@ const state = {
 
 /** Bütün müraciətlərin keşi (sürətli açılış üçün — 5 dəqiqə) */
 const CACHE_KEY = 'bdu_admin_cache_v2';
-const CACHE_TTL_MS = 5 * 60 * 1000;
+const CACHE_TTL_MS = 60 * 1000;
 const FETCH_TIMEOUT_MS = 25000;
 
 /* ------------------------------------------------------------------ */
@@ -293,7 +294,7 @@ function withTimeout(promise, ms) {
 
 async function loadAllAppeals(opts = {}) {
   const silent = typeof opts === 'boolean' ? opts : Boolean(opts && opts.silent);
-  if (state.loading) return;
+  if (state.loading) { state.pendingReload = true; return; }
   state.loading = true;
   const refreshBtn = $('#refresh-btn');
   if (refreshBtn) refreshBtn.disabled = true;
@@ -325,6 +326,10 @@ async function loadAllAppeals(opts = {}) {
   } finally {
     state.loading = false;
     if (refreshBtn) refreshBtn.disabled = false;
+    if (state.pendingReload) {
+      state.pendingReload = false;
+      setTimeout(() => loadAllAppeals({ silent: true }), 250);
+    }
   }
 }
 
@@ -659,7 +664,6 @@ function renderAppeals() {
           <td class="td-code">${escapeHtml(a.code)}${a.anonymous ? ` <span class="pill pill-anon">${escapeHtml(t('admin.pill.anon'))}</span>` : ''}</td>
           <td class="td-subject">
             <strong>${escapeHtml(truncate(a.subject, 70))}</strong>
-            <small>${escapeHtml(cat.label)}</small>
           </td>
           <td><span class="badge ${status.cls}">${escapeHtml(status.label)}</span></td>
           <td><span class="pill pill-priority-${escapeHtml(a.priority || 'normal')}">${escapeHtml(getPriorityLabel(a.priority))}</span></td>
@@ -847,6 +851,15 @@ function openAppealDetail(code) {
   state.detailAttachments = [];
   state.ai.detailAnalysis = null;
   state.ai.detailBusy = false;
+  // Əvvəlki müraciətdən qalan cavab/qeyd mətni yeni müraciətə keçməsin
+  const replyBox = $('#d-reply-text');
+  if (replyBox) replyBox.value = '';
+  const replyTypeSel = $('#d-reply-type');
+  if (replyTypeSel) replyTypeSel.value = 'reply';
+  const replyResolve = $('#d-reply-resolve');
+  if (replyResolve) replyResolve.checked = false;
+  const replyEmail = $('#d-reply-email');
+  if (replyEmail) replyEmail.checked = false;
   const aiErr = $('#d-ai-error');
   if (aiErr) { aiErr.hidden = true; aiErr.textContent = ''; }
   const modal = $('#detail-modal');
@@ -1648,6 +1661,19 @@ function initAdminUI() {
     btn.addEventListener('click', () => setView(btn.dataset.adminNav));
   });
   $('#refresh-btn')?.addEventListener('click', () => { clearCache(); loadAllAppeals(); });
+
+  // Real-vaxt yenilənmə: panel açıq olduqda məlumatlar avtomatik sinxronlaşdırılır
+  if (!window.__bduAdminRealtime) {
+    window.__bduAdminRealtime = true;
+    const syncNow = () => {
+      if (state.authed && document.visibilityState === 'visible' && !state.loading) {
+        loadAllAppeals({ silent: true });
+      }
+    };
+    setInterval(syncNow, 20000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
+    window.addEventListener('focus', syncNow);
+  }
 
   initAppealsControls();
   initDetailModal();

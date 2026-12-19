@@ -399,16 +399,24 @@ async function execute() {
       model: cfg.model,
       timeoutMs: cfg.timeoutMs || 30000
     });
-    state.result = res.text;
+    // Limit aşılmasa da nəticə sahənin həddinə uyğunlaşdırılır (söz ortasında kəsilmir)
+    let out = res.text;
+    let clipped = false;
+    if (out.length > state.maxLength) {
+      const cut = out.slice(0, state.maxLength);
+      const breakAt = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('\n'), cut.lastIndexOf(','), cut.lastIndexOf('.'));
+      out = (breakAt > state.maxLength * 0.6 ? cut.slice(0, breakAt) : cut).trimEnd();
+      clipped = true;
+    }
+    state.result = out;
     state.model = res.model || cfg.model || '';
     state.lastAction = state.action;
     renderCompare();
     if (state.result === state.original) {
       setStatus('');
       setError(t('ai.noChange'));
-    } else if (state.result.length > state.maxLength) {
-      setStatus('');
-      setError(t('ai.tooLongResult', { n: state.result.length, max: state.maxLength }));
+    } else if (clipped) {
+      setStatus(t('ai.truncated', { max: state.maxLength }));
     } else {
       setStatus(t('ai.statusReady', { model: state.model }));
     }

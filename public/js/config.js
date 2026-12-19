@@ -75,8 +75,10 @@ export const CONFIG = {
    * (`gemini_api_key`) faylından götürülür. Prioritet: settings → env.js.
    */
   gemini: {
-    apiKey: String(ENV.GEMINI_API_KEY || ''),
-    model: String(ENV.GEMINI_MODEL || 'gemini-3.5-flash-lite'),
+    // API açarı frontend/env faylında saxlanılmır — yalnız admin paneldən
+    // (Supabase settings/app.json → gemini_api_key) oxunur.
+    apiKey: '',
+    model: 'gemini-3.5-flash-lite',
     timeoutMs: 30000
   },
 

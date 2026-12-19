@@ -1126,6 +1126,11 @@ function initTrack() {
     }
   });
 
+  $('#track-goto-email')?.addEventListener('click', () => {
+    setTrackTab('email');
+    $('#track-email')?.focus({ preventScroll: true });
+  });
+
   $('#track-exit-btn')?.addEventListener('click', () => {
     $('#track-result').hidden = true;
     state.track.appeal = null;
@@ -1189,7 +1194,8 @@ async function runEmailLookup() {
   const email = (input?.value || '').trim();
   if (errEl) errEl.textContent = '';
 
-  if (!isValidEmail(email)) {
+  const looksPhone = /^\+?[\d\s()\-]{7,}$/.test(email) && email.replace(/\D/g, '').length >= 7;
+  if (!isValidEmail(email) && !looksPhone) {
     if (errEl) errEl.textContent = t('track.errors.emailReq');
     input?.focus();
     return;
@@ -1481,7 +1487,7 @@ function updateChatModeBadge(online) {
   if (!badge) return;
   if (!state.chat.aiUrl) {
     badge.textContent = t('chat.badge.local');
-    badge.classList.remove('is-ai');
+    badge.classList.add('is-ai');
     return;
   }
   if (online === true) {
