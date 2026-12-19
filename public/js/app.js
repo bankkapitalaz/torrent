@@ -410,16 +410,24 @@ function renderAiCategorySuggestion() {
     </span>
   `;
 }
-
 function renderAiTemplates() {
   const { tplBox } = ensureAiAssistContainers();
   if (!tplBox) return;
 
-  const catId = $('#f-category')?.value || 'diger';
   const subjVal = ($('#f-subject')?.value || '').trim();
-  const list = AI_TEMPLATES_BY_CAT[catId] || AI_TEMPLATES_BY_CAT.diger;
+  const descVal = ($('#f-description')?.value || '').trim();
+  const selectedCat = $('#f-category')?.value || '';
+  const matchedCat = scoreCategoriesForText(`${subjVal} ${descVal}`)[0]?.id || '';
+  const catId = selectedCat || matchedCat;
 
-  if (!subjVal && !$('#f-category')?.value) {
+  if (!subjVal && !descVal && !selectedCat) {
+    tplBox.hidden = true;
+    tplBox.innerHTML = '';
+    return;
+  }
+
+  const list = AI_TEMPLATES_BY_CAT[catId] || (catId ? AI_TEMPLATES_BY_CAT.diger : []);
+  if (!list.length) {
     tplBox.hidden = true;
     tplBox.innerHTML = '';
     return;
@@ -435,6 +443,15 @@ function renderAiTemplates() {
     </div>
   `;
 }
+
+  tplBox.innerHTML = `
+    <div class="ai-tpl-title">${escapeHtml(t('apply.aiTplLabel'))}</div>
+    <div class="ai-tpl-chips">
+      ${list.map((tpl) => `
+        <button type="button" class="chip ai-tpl-chip" data-ai-tpl="${escapeHtml(tpl)}">${escapeHtml(tpl)}</button>
+      `).join('')}
+    </div>
+  `;
 
 function scheduleAiSuggestions() {
   clearTimeout(aiSuggestState.timer);
@@ -482,7 +499,12 @@ function initApplyAiAssist() {
     if (tplBtn) {
       const tpl = tplBtn.dataset.aiTpl || '';
       const subj = $('#f-subject');
-      const desc = $('#f-description');
+      if (subj) {
+        subj.value = tpl;
+        subj.dispatchEvent(new Event('input'));
+      }
+      saveDraft();
+    
       if (subj) {
         subj.value = tpl;
         subj.dispatchEvent(new Event('input'));
