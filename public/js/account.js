@@ -26,7 +26,9 @@ const ui = {
   recoveryMsg: '',
   myAppeals: [],
   myAppealsLoading: false,
-  loadedFor: null
+  loadedFor: null,
+  /** Son çəkilmiş ekranın açarı — eyni ekranı təkrar-təkrar yenidən çəkməmək üçün */
+  renderedKey: ''
 };
 
 /* ------------------------------------------------------------------ */
@@ -51,8 +53,8 @@ function pwField(id, name, label, autoComplete, placeholder = '') {
     <div class="field">
       <label for="${id}">${label}</label>
       <div class="password-field">
-        <input type="password" id="${id}" name="${name}" autocomplete="${autoComplete}" placeholder="${placeholder}" required>
-        <button type="button" class="password-toggle" data-toggle-password="${id}" aria-label="Şifrəni göstər" aria-pressed="false" title="Şifrəni göstər">
+        <input type="password" id="${id}" name="${name}" autocomplete="${autoComplete}" placeholder="${placeholder}" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+        <button type="button" class="password-toggle" data-toggle-password="${id}" aria-label="Şifrəni göstər" aria-pressed="false" title="Şifrəni göstər" tabindex="-1">
           <i class="fa-regular fa-eye" aria-hidden="true"></i>
         </button>
       </div>
@@ -274,7 +276,7 @@ function templateProfile(auth) {
 /* Render                                                              */
 /* ------------------------------------------------------------------ */
 
-function renderAccount() {
+function renderAccount(force = false) {
   const root = $('#account-content');
   if (!root) return;
   const auth = getAuthState();
@@ -284,6 +286,16 @@ function renderAccount() {
       ? `<span class="account-chip is-in"><i class="fa-solid fa-circle-user" aria-hidden="true"></i> ${escapeHtml((auth.profile && auth.profile.full_name) || auth.user.email || 'Hesab')}</span>`
       : '<span class="account-chip"><i class="fa-solid fa-circle-user" aria-hidden="true"></i> Qonaq (giriş edilməyib)</span>';
   }
+
+  /* Vacib: auth vəziyyəti hər dəyişəndə (token yenilənməsi, INITIAL_SESSION və s.)
+     formu yenidən çəkmək istifadəçinin yazdığı şifrəni silir və fokusu itirir.
+     Ona görə ekran açarı dəyişmədikcə DOM-a toxunmuruq. */
+  const key = auth.recovery ? 'recovery' : auth.user ? `user:${auth.user.id}` : `guest:${ui.tab}`;
+  if (!force && key === ui.renderedKey && root.querySelector('form, .account-grid, #idle-card')) {
+    if (auth.user) bindProfileForm();
+    return;
+  }
+  ui.renderedKey = key;
 
   if (auth.recovery) {
     root.innerHTML = templateRecovery();
@@ -302,6 +314,8 @@ function renderAccount() {
         : templateLogin()
   );
 }
+
+function bindProfileForm() { /* profil formu hadisələri delegasiya ilə işləyir */ }
 
 async function loadMyAppeals() {
   const auth = getAuthState();
@@ -371,22 +385,51 @@ function bindDelegated(root) {
       setTab(tabBtn.dataset.accountTab);
       return;
     }
-    const toggle = e.target.closest('[data-toggle-password]');
-    if (toggle) {
-      const input = document.getElementById(toggle.dataset.togglePassword);
-      if (!input) return;
-      const show = input.type === 'password';
-      input.type = show ? 'text' : 'password';
-      toggle.setAttribute('aria-pressed', String(show));
-      toggle.setAttribute('aria-label', show ? 'Şifrəni gizlət' : 'Şifrəni göstər');
-      toggle.title = show ? 'Şifrəni gizlət' : 'Şifrəni göstər';
-      toggle.classList.toggle('is-active', show);
-      const icon = toggle.querySelector('i');
-      if (icon) {
-        icon.classList.toggle('fa-eye', !show);
-        icon.classList.toggle('fa-eye-slash', show);
-      }
+  });
+
+  /* Göz düyməsi: pointerdown-da preventDefault edirik ki, input fokusu və
+     kursor mövqeyi itməsin; düymə klikləndikdə şifrə yazmaq davam edir. */
+  const applyToggle = (toggle) => {
+    const input = document.getElementById(toggle.dataset.togglePassword);
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    toggle.setAttribute('aria-pressed', String(show));
+    toggle.setAttribute('aria-label', show ? 'Şifrəni gizlət' : 'Şifrəni göstər');
+    toggle.title = show ? 'Şifrəni gizlət' : 'Şifrəni göstər';
+    toggle.classList.toggle('is-active', show);
+    const icon = toggle.querySelector('i');
+    if (icon) {
+      icon.classList.toggle('fa-eye', !show);
+      icon.classList.toggle('fa-eye-slash', show);
     }
+    try {
+      input.focus({ preventScroll: true });
+      const end = input.value.length;
+      input.setSelectionRange(end, end);
+    } catch { /* bəzi brauzerlərdə setSelectionRange olmaya bilər */ }
+  };
+
+  let lastPointerToggleAt = 0;
+
+  root.addEventListener('pointerdown', (e) => {
+    const toggle = e.target.closest('[data-toggle-password]');
+    if (!toggle) return;
+    e.preventDefault();
+    lastPointerToggleAt = Date.now();
+    applyToggle(toggle);
+  });
+
+  root.addEventListener('mousedown', (e) => {
+    if (e.target.closest('[data-toggle-password]')) e.preventDefault();
+  });
+
+  root.addEventListener('click', (e) => {
+    const toggle = e.target.closest('[data-toggle-password]');
+    if (!toggle) return;
+    // pointerdown artıq işləyib — təkrar toggle olmasın (klaviatura kliki üçün isə işləyir)
+    if (Date.now() - lastPointerToggleAt < 600) return;
+    applyToggle(toggle);
   });
 
   // Formalar (submit — delegasiya ilə)
