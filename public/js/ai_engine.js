@@ -85,7 +85,7 @@ window.BDU_AI_CHECK = async function (rawText, existingTickets = []) {
   if (BAD_PATTERNS.some(p => lower.includes(p))) {
     return {
       blocked: true,
-      reason: "Təhlükəsizlik filtri: şablon xarici və ya zərərli sorğu aşkarlandı.",
+      reason: "Təhlükəsizlik səbəbilə bu sorğuya cavab verə bilmirəm. Mən şəxsi məlumatları, parolları və ya məxfi qeydləri saxlamıram və təqdim etmirəm.",
       is_duplicate: false,
       kb_answer: { found: false, answer: "Bu sorğu təhlükəsizlik qaydalarına görə bloklandı." }
     };
@@ -158,7 +158,7 @@ window.BDU_AI_CHECK = async function (rawText, existingTickets = []) {
     : {
         found: false,
         confidence: Number(bestScore.toFixed(2)),
-        answer: piiWarning + "Bu sual üzrə rəsmi bazada dəqiq məlumat tapılmadı. Zəhmət olmasa 'Müraciət et' bölməsindən müraciətinizi göndərin.",
+        answer: piiWarning + "Mən yalnız Bakı Dövlət Universiteti (tədris, sənəd, texniki dəstək və tələbə müraciətləri) ilə bağlı suallara cavab verirəm. Kənar mövzular üzrə kömək edə bilmirəm.",
         source_title: null,
         source_url: null,
         category: "Digər"
