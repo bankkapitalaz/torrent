@@ -1,11 +1,9 @@
 /**
  * BDU Müraciət Sistemi — çatbot məntiqi
  * ------------------------------------------------------------------
- * 1) Əsas yol: AI servisinə (ai_backend/app.py) POST /check-ticket sorğusu.
- *    Cavabda mənbəli `kb_answer` və oxşarlıq yoxlaması qaytarılır.
- * 2) Servis əlçatan deyilsə (şəbəkə xətası, vaxt bitməsi, boş ünvan):
- *    cavab yerli bilik bazasından (knowledge.js) verilir — istifadəçi
- *    yenə cavab alır, sadəcə AI servisi iştirak etmir.
+ * 1) Əsas yol: Brauzerdə işləyən statik AI mühərriki (ai_engine.js -> kb.json)
+ * 2) İkinci yol: Xarici AI servisinə (ai_backend/app.py) POST /check-ticket sorğusu.
+ * 3) Ehtiyat yol: Yerli bilik bazası (knowledge.js).
  *
  * Modul DOM-dan asılı deyil — Node testlərində birbaşa import olunur.
  */
@@ -157,10 +155,24 @@ export function normalizeTicketResponse(data) {
 
 /**
  * Vahid giriş nöqtəsi.
- * Əvvəl AI servisi (POST /check-ticket), alınmasa yerli bilik bazası.
+ * 1) Əvvəl brauzerdə işləyən statik AI mühərriki (ai_engine.js -> kb.json),
+ * 2) Əgər o yoxdursa və baseUrl verilibsə, xarici AI servisi (POST /check-ticket),
+ * 3) Əks halda yerli bilik bazası (knowledge.js).
  * @returns {Promise<{text, sources, usedAI, error, duplicate}>}
  */
-export async function answerQuestion({ question, baseUrl = '', timeoutMs = 25000, fetchImpl }) {
+export async function answerQuestion({ question, baseUrl = '', timeoutMs = 25000, fetchImpl, existingTickets = [] }) {
+  // 1. Statik AI Engine (0 ms gecikmə, Render yuxu rejimi yoxdur)
+  if (typeof window !== 'undefined' && typeof window.BDU_AI_CHECK === 'function') {
+    try {
+      const data = await window.BDU_AI_CHECK(question, existingTickets);
+      const normalized = normalizeTicketResponse(data);
+      return { ...normalized, error: null };
+    } catch (err) {
+      console.warn('BDU_AI_CHECK xətası:', err);
+    }
+  }
+
+  // 2. Xarici backend AI servisi (əgər URL təyin edilibsə)
   const url = normalizeUrl(baseUrl);
   let error = null;
 
@@ -174,6 +186,7 @@ export async function answerQuestion({ question, baseUrl = '', timeoutMs = 25000
     }
   }
 
+  // 3. Yerli ehtiyat bilik bazası
   const items = retrieveSources(question, { limit: 4 });
   const local = buildLocalAnswer(question, items);
   return {
