@@ -160,6 +160,7 @@ window.BDU_AI_CHECK = async function (rawText, existingTickets = []) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question: sanitized, context: contextText })
+      signal: AbortSignal.timeout(20000)
     });
     if (res.ok) {
       const data = await res.json();
