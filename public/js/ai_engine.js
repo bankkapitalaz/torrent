@@ -16,11 +16,22 @@ async function loadKB() {
   return KB_CACHE;
 }
 
-// Mətni sözlərə bölür və kiçildir
-function tokenize(text) {
+function normalizeAz(text) {
   return (text || "")
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/ə/g, "e")
+    .replace(/ü/g, "u")
+    .replace(/ö/g, "o")
+    .replace(/ğ/g, "g")
+    .replace(/ç/g, "c")
+    .replace(/ş/g, "s")
+    .replace(/ı/g, "i")
+    .replace(/İ/g, "i");
+}
+
+function tokenize(text) {
+  return normalizeAz(text)
+    .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
     .filter(w => w.length > 1);
 }
@@ -97,12 +108,12 @@ window.BDU_AI_CHECK = async function (rawText, existingTickets = []) {
   const kbItems = await loadKB();
   const scored = kbItems
     .map(item => {
-      const combined = `${item.title || ""} ${item.question || ""} ${item.keywords || ""} ${item.answer || ""}`;
+      const combined = `${item.title || ""} ${item.question || ""} ${item.category || ""} ${item.keywords || ""} ${item.answer || ""}`;
       return { item, score: cosineSimilarity(sanitized, combined) };
     })
-    .filter(x => x.score >= 0.15)
+    .filter(x => x.score >= 0.10)
     .sort((a, b) => b.score - a.score)
-    .slice(0, 3);
+    .slice(0, 6);
 
   const best = scored[0] || null;
   const contextText = scored.length
