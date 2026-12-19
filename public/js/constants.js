@@ -4,18 +4,6 @@
  * rəsmi saytı (president.az), BDU-nun rəsmi kanalları.
  */
 
-export const CONTACTS = {
-  address: 'Akademik Zahid Xəlilov küçəsi 33, AZ1148, Bakı, Azərbaycan',
-  addressShort: 'Z. Xəlilov küçəsi 33, Bakı',
-  phone: '(+994 12) 537 04 81',
-  phoneAlt: '(+994 12) 539 08 58',
-  fax: '(+994 12) 598 33 76',
-  email: 'info@bsu.edu.az',
-  website: 'https://bsu.edu.az',
-  elibrary: 'https://elibrary.bsu.edu.az',
-  metro: '2-ci xətt, «Elmlər Akademiyası» metrostansiyası'
-};
-
 /** BDU-nun 16 fakültəsi */
 export const FACULTIES = [
   'Mexanika-riyaziyyat fakültəsi',
@@ -36,26 +24,11 @@ export const FACULTIES = [
   'İnformasiya və sənəd menecmenti fakültəsi'
 ];
 
-/** Müraciət formunda seçilə bilən fakültə / bölmə variantları */
+/** Müraciət formasında seçilə bilən fakültə / bölmə variantları */
 export const FACULTY_OPTIONS = [
   ...FACULTIES,
   'SABAH Mərkəzi',
   'Digər / aid deyil'
-];
-
-export const INSTITUTES = [
-  'Fizika problemləri Elmi-Tədqiqat İnstitutu',
-  'Tətbiqi riyaziyyat Elmi-Tədqiqat İnstitutu',
-  'Konfutsi İnstitutu'
-];
-
-export const LEADERSHIP = [
-  'Rektor',
-  'Prorektorlar',
-  'Elmi Şura',
-  'Dekanlar',
-  'Elmi-Metodiki Şura',
-  'Həmkarlar İttifaqı Komitəsi'
 ];
 
 /** BDU-nun struktur bölmələri (mərkəzlər, şöbələr, sektorlar) */
@@ -91,12 +64,41 @@ export const DIRECTIONS = [
   ...EXTRA_DIRECTIONS
 ];
 
-export const STUDENT_ORGS = [
-  'Tələbə Gənclər Təşkilatı',
-  'Tələbə Həmkarlar İttifaqı Komitəsi',
-  'Tələbə Elmi Cəmiyyəti',
-  'Gənc Alimlər Şurası',
-  'BDU könüllüləri təşkilatı'
+/**
+ * Müraciət kateqoriyalarının qrupları.
+ * 18 kateqoriya 5 aydın qrupda birləşdirilib — seçim sadələşir.
+ */
+export const CATEGORY_GROUPS = [
+  {
+    id: 'tehsil',
+    label: 'Təhsil və elm',
+    hint: 'Tədris, imtahan, elmi fəaliyyət, beynəlxalq proqramlar',
+    icon: 'fa-graduation-cap'
+  },
+  {
+    id: 'sened',
+    label: 'Sənəd və karyera',
+    hint: 'Arayışlar, rəsmi sənədlər, kadr və karyera məsələləri',
+    icon: 'fa-file-lines'
+  },
+  {
+    id: 'telebe',
+    label: 'Tələbə həyatı',
+    hint: 'Təşkilatlar, tədbirlər, idman, mədəniyyət, psixoloji dəstək',
+    icon: 'fa-people-group'
+  },
+  {
+    id: 'resurs',
+    label: 'Resurs və texnologiya',
+    hint: 'Kitabxana, İT xidmətləri, nəşriyyat',
+    icon: 'fa-laptop-code'
+  },
+  {
+    id: 'rey',
+    label: 'Rəy və müraciətlər',
+    hint: 'Təklif, rəy, şikayət və digər məsələlər',
+    icon: 'fa-comment-dots'
+  }
 ];
 
 /**
@@ -106,113 +108,141 @@ export const STUDENT_ORGS = [
 export const CATEGORIES = [
   {
     id: 'tedris',
+    group: 'tehsil',
     label: 'Təhsil və tədris məsələləri',
     unit: 'Tədrisin təşkili və idarə olunması Mərkəzi',
-    hint: 'Dərs cədvəli, imtahanlar, qiymətləndirmə, akademik qeydlər, tədris prosesi'
+    hint: 'Dərs cədvəli, imtahanlar, qiymətləndirmə, akademik qeydlər'
   },
   {
     id: 'elm',
+    group: 'tehsil',
     label: 'Elmi fəaliyyət və tədqiqat',
     unit: 'Elmi fəaliyyətin təşkili və innovasiyalar Mərkəzi',
-    hint: 'Elmi işlər, konfranslar, qrantlar, nəşrlər, tədqiqat layihələri'
+    hint: 'Elmi işlər, konfranslar, qrantlar, nəşrlər'
   },
   {
     id: 'beynelxalq',
+    group: 'tehsil',
     label: 'Beynəlxalq əlaqələr və mübadilə',
     unit: 'Beynəlxalq əlaqələr şöbəsi',
-    hint: 'Xarici universitetlərlə əməkdaşlıq, mübadilə proqramları, beynəlxalq layihələr'
+    hint: 'Xarici universitetlərlə əməkdaşlıq, mübadilə proqramları'
   },
   {
     id: 'xarici-telebe',
+    group: 'tehsil',
     label: 'Xarici tələbələrlə bağlı məsələlər',
     unit: 'Xarici tələbələrlə iş şöbəsi',
-    hint: 'Xarici tələbələrin qəbulu, qeydiyyatı, təhsili və yaşayışı ilə bağlı məsələlər'
-  },
-  {
-    id: 'sened',
-    label: 'Sənədlər, arayışlar və rəsmi müraciətlər',
-    unit: 'Sənədlər və müraciətlərlə iş şöbəsi',
-    hint: 'Arayış, sənədlərin verilməsi, qeydiyyatı və rəsmiləşdirilməsi'
-  },
-  {
-    id: 'hr',
-    label: 'İnsan resursları və əmək münasibətləri',
-    unit: 'İnsan resursları şöbəsi',
-    hint: 'İşə qəbul, əmək müqaviləsi, kadr məsələləri, məzuniyyət'
+    hint: 'Qəbul, qeydiyyat, təhsil və yaşayış məsələləri'
   },
   {
     id: 'keyfiyyet',
+    group: 'tehsil',
     label: 'Keyfiyyət təminatı və akkreditasiya',
     unit: 'Keyfiyyət Təminatı Mərkəzi',
     hint: 'Təhsilin keyfiyyəti, akkreditasiya, qiymətləndirmə meyarları'
   },
   {
+    id: 'sened',
+    group: 'sened',
+    label: 'Sənədlər, arayışlar və rəsmi müraciətlər',
+    unit: 'Sənədlər və müraciətlərlə iş şöbəsi',
+    hint: 'Arayış, sənədlərin verilməsi və rəsmiləşdirilməsi'
+  },
+  {
+    id: 'hr',
+    group: 'sened',
+    label: 'İnsan resursları və əmək münasibətləri',
+    unit: 'İnsan resursları şöbəsi',
+    hint: 'İşə qəbul, əmək müqaviləsi, kadr məsələləri, məzuniyyət'
+  },
+  {
     id: 'karyera',
+    group: 'sened',
     label: 'Karyera, məzunlarla iş və məşğulluq',
     unit: 'Karyera və məzunlarla iş Mərkəzi',
-    hint: 'İş elanları, təcrübə proqramları, karyera xidmətləri, məzun əlaqələri'
+    hint: 'İş elanları, təcrübə proqramları, məzun əlaqələri'
+  },
+  {
+    id: 'telebe-heyati',
+    group: 'telebe',
+    label: 'Tələbə həyatı və gənclər siyasəti',
+    unit: 'Humanitar məsələlər və gənclər siyasəti şöbəsi',
+    hint: 'Tələbə təşkilatları, tədbirlər, könüllülük, sosial məsələlər'
   },
   {
     id: 'medeniyyet',
+    group: 'telebe',
     label: 'Mədəniyyət və yaradıcılıq',
     unit: 'Mədəniyyət-yaradıcılıq Mərkəzi',
     hint: 'Tədbirlər, klublar, studiyalar və yaradıcılıq layihələri'
   },
   {
     id: 'idman',
+    group: 'telebe',
     label: 'İdman və sağlamlıq',
     unit: 'İdman-sağlamlıq Mərkəzi',
     hint: 'İdman bölmələri, yarışlar, sağlamlıq proqramları'
   },
   {
     id: 'psixoloji',
+    group: 'telebe',
     label: 'Psixoloji yardım',
     unit: 'Psixoloji yardım Sektoru',
     hint: 'Psixoloji dəstək və məsləhət xidməti'
   },
   {
-    id: 'telebe-heyati',
-    label: 'Tələbə həyatı, təşkilatlar və gənclər siyasəti',
-    unit: 'Humanitar məsələlər və gənclər siyasəti şöbəsi',
-    hint: 'Tələbə təşkilatları, tədbirlər, könüllülük, sosial məsələlər'
-  },
-  {
     id: 'kitabxana',
+    group: 'resurs',
     label: 'Kitabxana və informasiya resursları',
     unit: 'Elmi Kitabxana',
-    hint: 'Kitabxana xidmətləri, elektron resurslar, EBSCO, oxu zalları'
+    hint: 'Kitabxana xidmətləri, elektron resurslar, oxu zalları'
   },
   {
     id: 'it',
+    group: 'resurs',
     label: 'İnformasiya texnologiyaları və texniki məsələlər',
     unit: 'İnformasiya Texnologiyaları Mərkəzi',
     hint: 'Portal, elektron xidmətlər, şəbəkə və avadanlıq problemləri'
   },
   {
     id: 'nesriyyat',
+    group: 'resurs',
     label: 'Nəşriyyat və çap məsələləri',
     unit: 'BDU-nun Nəşr Evi',
     hint: 'Nəşrlər, dərsliklər, çap işləri'
   },
   {
     id: 'teklif',
+    group: 'rey',
     label: 'Təklif və rəylər',
     unit: 'İctimaiyyətlə əlaqələr və informasiya şöbəsi',
     hint: 'Təkliflər, rəylər, təşəbbüslər'
   },
   {
     id: 'sikayet',
+    group: 'rey',
     label: 'Şikayət',
     unit: 'Sənədlər və müraciətlərlə iş şöbəsi',
     hint: 'Hüquqların pozulması, davranış, rüsum və digər şikayətlər'
   },
   {
     id: 'diger',
+    group: 'rey',
     label: 'Digər',
     unit: 'BDU Rəhbərliyi',
     hint: 'Siyahıda olmayan digər məsələlər'
   }
 ];
+
+/** Kateqoriya qrupunu qaytarır */
+export function getCategoryGroup(groupId) {
+  return CATEGORY_GROUPS.find((g) => g.id === groupId) || CATEGORY_GROUPS[CATEGORY_GROUPS.length - 1];
+}
+
+/** Qrup üzrə kateqoriyalar */
+export function getCategoriesByGroup(groupId) {
+  return CATEGORIES.filter((c) => c.group === groupId);
+}
 
 export const STUDY_LEVELS = [
   { id: 'bakalavr-1', label: 'Bakalavr — 1-ci kurs' },
@@ -225,10 +255,11 @@ export const STUDY_LEVELS = [
   { id: 'diger', label: 'Digər (namizəd, valideyn və s.)' }
 ];
 
-export const URGENCIES = [
+/** Müraciət prioritetləri */
+export const PRIORITIES = [
   { id: 'normal', label: 'Adi', hint: 'Ümumi qaydada baxılır' },
   { id: 'high', label: 'Vacib', hint: 'Qısa müddətdə diqqət tələb edir' },
-  { id: 'critical', label: 'Təcili', hint: 'Dərhal müdaxilə tələb edir (təhlükəsizlik, hüquq pozuntusu və s.)' }
+  { id: 'critical', label: 'Təcili', hint: 'Dərhal müdaxilə tələb edir' }
 ];
 
 /** Müraciət statusları (iş axını) */
@@ -261,6 +292,34 @@ export const STATUSES = {
 };
 
 export const STATUS_ORDER = ['new', 'in_review', 'forwarded', 'resolved', 'rejected'];
+
+/** İzləmə səhifəsində göstərilən proses mərhələləri */
+export const PROCESS_STAGES = [
+  {
+    status: 'new',
+    step: '1',
+    title: 'Qeydiyyat',
+    detail: 'Müraciət sistemə düşür, unikal kod və PIN verilir. Bu mərhələdə məzmun yoxlanılır və kateqoriyaya uyğun ilkin yönləndirmə təyin olunur.'
+  },
+  {
+    status: 'in_review',
+    step: '2',
+    title: 'Baxılma',
+    detail: 'Məsul bölmə müraciəti araşdırır, lazım gələrsə əlavə məlumat istəyir. Siz «Əlavə məlumat göndər» sahəsi ilə cavab yaza bilərsiniz.'
+  },
+  {
+    status: 'forwarded',
+    step: '3',
+    title: 'Yönləndirmə',
+    detail: 'Müraciət məsələni həll edəcək konkret struktur bölməyə ötürülür. Yönləndirilən bölmə izləmə səhifəsində göstərilir.'
+  },
+  {
+    status: 'resolved',
+    step: '4',
+    title: 'Nəticə',
+    detail: 'Bölmənin rəsmi cavabı tarixçədə görünür. Cavab əsaslı sayılmasa, izləmə səhifəsindən yenidən yazıb müraciəti davam etdirə bilərsiniz.'
+  }
+];
 
 export const HISTORY_TYPE_LABELS = {
   created: 'Qeydiyyat',

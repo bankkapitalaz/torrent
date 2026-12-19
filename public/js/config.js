@@ -1,53 +1,72 @@
 /**
- * BDU Müraciət Sistemi — ictimai konfiqurasiya
+ * BDU Müraciət Sistemi — konfiqurasiya
  * ------------------------------------------------------------------
- * Bu sayt tam statikdir (Render Static Site). Bütün məlumat əməliyyatları
- * brauzerdən birbaşa Supabase Storage REST API vasitəsilə aparılır.
+ * Sayt statikdir (Render Static Site). Bütün əməliyyatlar brauzerdən
+ * birbaşa Supabase REST API vasitəsilə aparılır:
+ *   • Supabase Auth  — qeydiyyat, giriş, çıxış, şifrə bərpası, sessiya
+ *   • Supabase PostgreSQL (PostgREST) — istifadəçi profilləri (RLS ilə)
+ *   • Supabase Storage — müraciət JSON-ları, əlavə fayllar, parametrlər
+ *
+ * AÇARLAR (environment variables):
+ *   SUPABASE_URL               — layihə ünvanı
+ *   SUPABASE_PUBLISHABLE_KEY   — publishable / anon açarı (brauzer üçün təhlükəsizdir)
+ *
+ * Bu faylda `service_role` / `secret` açarı SAXLANILMIR və brauzerə
+ * göndərilmir. Açarlar `scripts/build-env.mjs` tərəfindən build zamanı
+ * `public/js/env.js` faylına yazılır (Render → Environment → Environment
+ * Variables). `env.js` yoxdursa aşağıdakı ehtiyat dəyərlər işlədilir —
+ * publishable açar paylaşıla bilən açardır (RLS qaydaları onu məhdudlaşdırır).
  *
  * Supabase layihəsi: oiarsdlsfcrlanjfuwkh
- * Bucket: bdu-muraciet (private)
- *
- * QEYD (təhlükəsizlik): statik saytda backend olmadığı üçün bu açar
- * brauzerə göndərilir. Açarı dəyişmək üçün Supabase Dashboard →
- * Project Settings → API bölməsindən yeni açar götürüb burada əvəz edin.
+ * Bucket: bdu-muraciet (private + RLS siyasətləri — supabase/schema.sql)
  */
+const ENV = (typeof globalThis !== 'undefined' && globalThis.__BDU_ENV__) || {};
+
+const DEFAULT_SUPABASE_URL = 'https://oiarsdlsfcrlanjfuwkh.supabase.co';
+const DEFAULT_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_nHj5g1qGo6YEL9OJeE_mkw_do-ZqctV';
+
 export const CONFIG = {
   site: {
     name: 'BDU Müraciət Sistemi',
     organization: 'Bakı Dövlət Universiteti',
     shortName: 'BDU Müraciət',
-    version: '1.0.0'
+    version: '3.0.0'
   },
 
   supabase: {
-    url: 'https://oiarsdlsfcrlanjfuwkh.supabase.co',
+    url: String(ENV.SUPABASE_URL || DEFAULT_SUPABASE_URL).replace(/\/+$/, ''),
+    publishableKey: String(
+      ENV.SUPABASE_PUBLISHABLE_KEY || ENV.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_PUBLISHABLE_KEY
+    ),
     bucket: 'bdu-muraciet',
-    // service_role JWT — Storage REST (private bucket) üçün tələb olunur
-    key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pYXJzZGxzZmNybGFuamZ1d2toIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NzY1MDQ4OCwiZXhwIjoyMTEzMjI2NDg4fQ.uZsw-B6aqIiG4cTIKNi4TRTNp6Yz9JuiCgYgGlH5MxE'
+    settingsPath: 'settings/app.json',
+    tables: {
+      profiles: 'profiles',
+      userAppeals: 'user_appeals'
+    },
+    /** Supabase Dashboard → SQL Editor üçün birbaşa keçid */
+    sqlEditorUrl: 'https://supabase.com/dashboard/project/oiarsdlsfcrlanjfuwkh/sql/new'
+  },
+
+  auth: {
+    /** Sessiya localStorage-da bu açarla saxlanılır (səhifə yenilənəndə qalır) */
+    storageKey: 'bdu-auth-token',
+    /** Şifrə bərpası / e-poçt təsdiqi linklərinin qayıtdığı ünvan */
+    redirectPath: '/',
+    minPasswordLength: 8
   },
 
   /**
-   * Admin girişi: istifadəçi adı "torrent", şifrə "0618".
-   * Açıq mətndə saxlanılmır — yalnız SHA-256 heşləri saxlanılır.
+   * AI köməkçi servisi (ai_backend/app.py).
+   * Render-də deploy etdikdən sonra servisin ünvanını Admin → Ayarlar
+   * bölməsində yazın (Supabase-də settings/app.json faylında saxlanılır).
+   * Boş olduqda sayt heç bir xarici sorğu göndərmir və çatbot cavabı
+   * yerli bilik bazasından verir.
    */
-  admin: {
-    usernameHash: 'cad4058f8c157d4d98682319b31129b4a48d3bd2d7a563149338370c0785c381',
-    passwordHash: '3d1d6f19aaabe37e908b01aabe9314e61efc9d3e3db37c2f45926f08c11d6cbe',
-    sessionTtlMs: 2 * 60 * 60 * 1000,
-    maxAttempts: 5,
-    lockoutMs: 30 * 1000
-  },
-
-  /**
-   * Gemini API (chatbot üçün).
-   * Variant 1: açarı buraya yazıb saytı yenidən deploy edin.
-   * Variant 2: Admin panel → Ayarlar bölməsində və ya chatbot pəncərəsindəki
-   *            qırmızı/çəhrayı "açar" düyməsi ilə brauzerdə (localStorage) təyin edin.
-   * Açar boşdursa chatbot yerli məlumat bazası əsasında mənbəli cavab verir.
-   */
-  gemini: {
-    apiKey: '',
-    model: 'gemini-2.5-flash'
+  ai: {
+    baseUrl: '',
+    timeoutMs: 25000,
+    healthTimeoutMs: 4000
   },
 
   limits: {
@@ -65,11 +84,10 @@ export const CONFIG = {
   },
 
   storageKeys: {
-    geminiKey: 'bdu_gemini_key',
-    geminiModel: 'bdu_gemini_model',
-    adminSession: 'bdu_admin_session',
-    adminLock: 'bdu_admin_lock',
-    draft: 'bdu_apply_draft'
+    draft: 'bdu_apply_draft',
+    myAppeals: 'bdu_my_appeals',
+    aiUrl: 'bdu_ai_url',
+    settingsCache: 'bdu_settings_cache'
   }
 };
 
