@@ -59,7 +59,36 @@ function cosineSimilarity(textA, textB) {
   if (magA === 0 || magB === 0) return 0;
   return dot / (Math.sqrt(magA) * Math.sqrt(magB));
 }
+// 1-2 hərf səhvi olsa belə iki sözün oxşarlığını 0-1 arası ölçür
+function charNgramSim(a, b, n = 3) {
+  if (a === b) return 1;
+  if (a.length < n || b.length < n) return a.includes(b) || b.includes(a) ? 0.8 : 0;
+  const setA = new Set(), setB = new Set();
+  for (let i = 0; i <= a.length - n; i++) setA.add(a.slice(i, i + n));
+  for (let i = 0; i <= b.length - n; i++) setB.add(b.slice(i, i + n));
+  let inter = 0;
+  setA.forEach(g => { if (setB.has(g)) inter++; });
+  return inter / Math.max(setA.size, setB.size);
+}
 
+// Yenilənmiş keywordOverlap: həm dəqiq, həm hərf səhvli uyğunluğu sayır
+function keywordOverlap(query, target) {
+  const qTokens = [...new Set(tokenize(query))];
+  if (!qTokens.length) return 0;
+  const tTokens = [...new Set(tokenize(target))];
+  let scoreSum = 0;
+
+  for (const q of qTokens) {
+    let bestWordMatch = 0;
+    for (const t of tTokens) {
+      if (q === t) { bestWordMatch = 1; break; }
+      const sim = charNgramSim(q, t, 3);
+      if (sim > bestWordMatch) bestWordMatch = sim;
+    }
+    if (bestWordMatch >= 0.5) scoreSum += bestWordMatch;
+  }
+  return scoreSum / qTokens.length;
+}
 // Həssas məlumatların (FİN, 16 rəqəmli kart) maskalanması
 function maskSensitiveData(text) {
   let hasPII = false;
