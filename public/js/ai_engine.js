@@ -147,19 +147,26 @@ window.BDU_AI_CHECK = async function (rawText, existingTickets = []) {
     .slice(0, 6);
 
   const best = scored[0] || null;
-  const contextText = scored.length
-    ? scored
+  const isHistoricalQuery =
+    /\b(19\d\d|20\d\d|\d{2}-ci|\d{2}ci|keçmiş|kecmis|əvvəlki|evvelki|tarix|arxiv)\b/i.test(sanitized);
+
+  const contextItems = isHistoricalQuery
+    ? scored.filter(s => !/rektor/i.test(`${s.item.title || ""} ${s.item.answer || ""}`))
+    : scored;
+
+  const contextText = contextItems.length
+    ? contextItems
         .map((s, i) => `[${i + 1}] Mənbə: ${s.item.source_title || "BDU Bazası"}\nBaşlıq: ${s.item.title || ""}\nMəzmun: ${s.item.answer}`)
         .join("\n\n")
     : "";
-
+ 
   // 4. Real AI (Cloudflare Worker -> Gemini API)
   let aiText = null;
   try {
     const res = await fetch(AI_PROXY_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: sanitized, context: contextText })
+      body: JSON.stringify({ question: sanitized, context: contextText }),
       signal: AbortSignal.timeout(20000)
     });
     if (res.ok) {
