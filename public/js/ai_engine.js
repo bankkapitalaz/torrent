@@ -179,6 +179,40 @@ window.BDU_AI_CHECK = async function (rawText, existingTickets = []) {
 
   // 5. Cavabın formalaşdırılması (əgər Worker cavab verməsə, yerli kb.json ehtiyat yolu)
   const hasGoodMatch = Boolean(best && best.score >= 0.40);
+  
+  const isPersonalIssue =
+    /(kabinet|gire bilmir|girə bilmir|parol|şifrə|cedvel|cədvəl|novbe|növbə|saat|ders|dərs|odenis|ödəniş|qebz|qəbz|arayis|arayış|transkript|wifi|portal)/i.test(sanitized);
+  const isUnverifiedFacultyRule =
+    /(fakulte|fakültə|kafedra|bu semestr|deyisib|dəyişib|qayda)/i.test(sanitized) && !hasGoodMatch;
+
+  let action = null;
+  if (isPersonalIssue) {
+    const matchedCat = /kabinet|parol|şifrə|wifi|portal/i.test(sanitized)
+      ? { id: 'it', label: 'IT və elektron xidmətlər', unit: 'İNİS / IT Mərkəzi' }
+      : /cedvel|cədvəl|novbe|növbə|saat|ders|dərs/i.test(sanitized)
+        ? { id: 'ders-cedveli', label: 'Təhsil və tədris məsələləri', unit: 'Tədrisin təşkili və idarə olunması Mərkəzi' }
+        : /odenis|ödəniş|qebz|qəbz/i.test(sanitized)
+          ? { id: 'tehsil-haqqi', label: 'Təhsil haqqı və maliyyə', unit: 'Maliyyə şöbəsi' }
+          : { id: 'diger', label: 'Ümumi müraciət', unit: 'Dekanlıq / Müvafiq bölmə' };
+
+    action = {
+      type: 'personal_issue',
+      category: matchedCat.id,
+      categoryLabel: matchedCat.label,
+      subject: userText.slice(0, 90),
+      unit: matchedCat.unit,
+      description: `Çatbot sorğusu: ${userText}`
+    };
+  } else if (isUnverifiedFacultyRule) {
+    action = {
+      type: 'no_verified_info',
+      category: 'imtahan',
+      categoryLabel: 'İmtahan və apellyasiya',
+      subject: `Fakültə üzrə dəqiqləşdirmə: ${userText.slice(0, 65)}`,
+      unit: 'Fakültə dekanlığı / Tədris şöbəsi',
+      description: `Təsdiqlənmiş məlumat tapılmadı. Sorğu: ${userText}`
+    };
+  }
   const kb_answer = aiText
     ? {
         found: hasGoodMatch,
@@ -234,6 +268,7 @@ window.BDU_AI_CHECK = async function (rawText, existingTickets = []) {
     message: is_duplicate
       ? `Bu müraciət #${matched_ticket_id} nömrəli problemlə eynidir.`
       : "Yeni unikal müraciət kimi qeydə alındı.",
+    action,
     kb_answer
   };
 };

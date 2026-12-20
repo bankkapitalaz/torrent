@@ -158,6 +158,7 @@ export function normalizeTicketResponse(data) {
     sources,
     usedAI: true,
     blocked: Boolean(data?.blocked),
+    action: data?.action || null,
     duplicate: {
       isDuplicate: Boolean(data?.is_duplicate),
       similarity: Number(data?.similarity_score || 0),

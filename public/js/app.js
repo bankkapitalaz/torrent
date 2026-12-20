@@ -1535,6 +1535,16 @@ function initChatbot() {
   close?.addEventListener('click', () => toggleChat(false));
 
   panel.addEventListener('click', (e) => {
+    const createBtn = e.target.closest('[data-create-appeal]');
+    if (createBtn) {
+      toggleChat(false);
+      window.BDU_APPLY_PREFILL?.({
+      category: createBtn.dataset.cat || 'diger',
+      subject: createBtn.dataset.subject || '',
+      description: createBtn.dataset.desc || ''
+    });
+    return;
+    }
     const sug = e.target.closest('[data-suggestion]');
     if (!sug) return;
     const wrap = $('#chat-suggestions');
@@ -1678,7 +1688,26 @@ function addChatMessage(role, text, sources = [], meta = {}) {
         ? `<span class="chat-ai-badge"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${escapeHtml(t('chat.fromAI'))}</span>`
         : `<span class="chat-ai-badge chat-ai-badge-local"><i class="fa-solid fa-database" aria-hidden="true"></i> ${escapeHtml(t('chat.fromLocal'))}</span>`)
     : '';
-
+const act = meta.action;
+  const actionHtml = (role === 'bot' && act)
+    ? `<div class="chat-action-card">
+         <div class="chat-action-meta">
+           <span><strong>Kateqoriya:</strong> ${escapeHtml(act.categoryLabel || act.category || '—')}</span>
+           <span><strong>Mövzu:</strong> ${escapeHtml(act.subject || '—')}</span>
+           <span><strong>Məsul bölmə:</strong> ${escapeHtml(act.unit || '—')}</span>
+         </div>
+         <button
+           type="button"
+           class="btn btn-primary btn-sm chat-action-btn"
+           data-create-appeal
+           data-cat="${escapeHtml(act.category || 'diger')}"
+           data-subject="${escapeHtml(act.subject || '')}"
+           data-desc="${escapeHtml(act.description || '')}">
+           Müraciət yarat →
+         </button>
+       </div>`
+    : '';
+    
   el.innerHTML = `
     <div class="chat-bubble">${formatChatText(text)}${errHtml}</div>
     ${dupHtml}
@@ -1738,6 +1767,7 @@ async function sendChatMessage(question) {
     addChatMessage('bot', result.text, result.sources, {
       usedAI: result.usedAI,
       duplicate: result.duplicate,
+      action: result.action || null,
       error: result.error ? t('chat.errorAI') : null
     });
     state.chat.messages.push({ role: 'assistant', text: result.text });
