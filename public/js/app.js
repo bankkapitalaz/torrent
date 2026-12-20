@@ -1688,7 +1688,35 @@ function addChatMessage(role, text, sources = [], meta = {}) {
         ? `<span class="chat-ai-badge"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${escapeHtml(t('chat.fromAI'))}</span>`
         : `<span class="chat-ai-badge chat-ai-badge-local"><i class="fa-solid fa-database" aria-hidden="true"></i> ${escapeHtml(t('chat.fromLocal'))}</span>`)
     : '';
-const act = meta.action;
+const qLower = (state.chat.messages.filter(m => m.role === 'user').slice(-1)[0]?.text || '').toLowerCase();
+  let act = meta.action;
+  if (role === 'bot' && !act) {
+    if (/kabinet|gire bilmir|girə bilmir|şifrə|parol|wifi|portal/.test(qLower)) {
+      act = {
+        category: 'it',
+        categoryLabel: 'IT və elektron xidmətlər',
+        subject: 'Elektron kabinetə giriş problemi',
+        unit: 'İNİS / IT Mərkəzi',
+        description: qLower
+      };
+    } else if (/cədvəl|cedvel|saat|auditoriya|dərs|ders/.test(qLower)) {
+      act = {
+        category: 'ders-cedveli',
+        categoryLabel: 'Təhsil və tədris məsələləri',
+        subject: 'Dərs cədvəlində uyğunsuzluq',
+        unit: 'Tədrisin təşkili və idarə olunması Mərkəzi',
+        description: qLower
+      };
+    } else if (/şikayət|sikayet|apellyasiya|müraciət|muraciet|ərizə|erize/.test(qLower)) {
+      act = {
+        category: 'imtahan',
+        categoryLabel: 'Ümumi müraciət / Şikayət',
+        subject: 'Çatbot üzərindən müraciət',
+        unit: 'Fakültə dekanlığı / Müvafiq bölmə',
+        description: qLower
+      };
+    }
+  }
   const actionHtml = (role === 'bot' && act)
     ? `<div class="chat-action-card">
          <div class="chat-action-meta">
