@@ -1331,7 +1331,6 @@ table.data .td-due small { display: block; color: var(--muted); font-size: .74re
 .admin-side .lang-option:hover { background: rgba(255, 255, 255, .12); color: #fff; }
 .admin-side .lang-option.active { background: var(--gold); color: #10263a; }
 :root[data-theme="dark"] .admin-side .lang-option.active { background: var(--gold); color: #10263a; }
-.lang-switch--side { }
 .admin-top-tools { display: flex; align-items: center; gap: 8px; }
 
 .detail-deadline-row { display: flex; gap: 8px; align-items: flex-end; }
@@ -1557,3 +1556,45 @@ table.data .td-due small { display: block; color: var(--muted); font-size: .74re
 
 .track-lost { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .track-lost .btn-link { font-size: .84rem; }
+/* ==========================================================================
+   ÇATBOT — Müraciət kartı (Answer-to-Action)
+   ========================================================================== */
+
+.chat-action-card {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+  font-size: 0.86rem;
+}
+
+.chat-action-meta {
+  margin-bottom: 10px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.chat-action-meta strong {
+  color: var(--ink);
+}
+
+.chat-action-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.chat-action-cancel {
+  background: var(--bg);
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+}
+
+.chat-action-cancel:hover {
+  background: var(--blue-50);
+  color: var(--accent);
+}

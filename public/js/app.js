@@ -1718,22 +1718,28 @@ const qLower = (state.chat.messages.filter(m => m.role === 'user').slice(-1)[0]?
       };
     }
   }
-  const actionHtml = (role === 'bot' && act)
-    ? `<div class="chat-action-card">
+const actionHtml = (role === 'bot' && !isOutOfScope && act)
+    ? `<div class="chat-action-card" data-appeal-card>
          <div class="chat-action-meta">
-           <span><strong>Kateqoriya:</strong> ${escapeHtml(act.categoryLabel || act.category || '—')}</span>
-           <span><strong>Mövzu:</strong> ${escapeHtml(act.subject || '—')}</span>
-           <span><strong>Məsul bölmə:</strong> ${escapeHtml(act.unit || '—')}</span>
+           <strong>Yönləndiriləcək şöbə:</strong> ${escapeHtml(act.unit || 'Sənədlər və müraciətlərlə iş şöbəsi')}
          </div>
-         <button
-           type="button"
-           class="btn btn-primary btn-sm chat-action-btn"
-           data-create-appeal
-           data-cat="${escapeHtml(act.category || 'diger')}"
-           data-subject="${escapeHtml(act.subject || '')}"
-           data-desc="${escapeHtml(act.description || '')}">
-           Müraciət yarat →
-         </button>
+         <div class="chat-action-actions">
+           <button
+             type="button"
+             class="btn btn-primary btn-sm chat-action-btn"
+             data-create-appeal
+             data-cat="${escapeHtml(act.category || 'diger')}"
+             data-subject="${escapeHtml(act.subject || '')}"
+             data-desc="${escapeHtml(act.description || '')}"
+             data-unit="${escapeHtml(act.unit || '')}"
+           >Müraciət hazırla</button>
+           <button
+             type="button"
+             class="btn btn-secondary btn-sm chat-action-cancel"
+             data-cancel-appeal
+           >Ləğv et</button>
+         </div>
+         <p class="chat-action-status" data-appeal-status hidden></p>
        </div>`
     : '';
     
