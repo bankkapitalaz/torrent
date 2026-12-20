@@ -9,8 +9,11 @@
   <link rel="icon" type="image/png" href="/img/favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"></noscript>
+  <link rel="preload" as="style" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css"></noscript>
   <link rel="stylesheet" href="/css/styles.css">
   <script src="/js/env.js"></script>
   <script src="/vendor/supabase.js"></script>
@@ -57,7 +60,7 @@
   <div class="admin-shell" id="admin-app" hidden>
     <aside class="admin-side" data-i18n-aria-label="admin.nav.label" aria-label="İdarəetmə menyusu">
       <a class="brand" href="/admin.html" aria-label="İdarəetmə paneli — idarə lövhəsi">
-        <img class="brand-logo" src="/img/logo.png" data-i18n-alt="a11y.logo" alt="BDU emblemi" width="40" height="40">
+        <img class="brand-logo" src="/img/logo-96.png" data-i18n-alt="a11y.logo" alt="BDU emblemi" width="40" height="40">
         <span class="brand-text">
           <strong data-i18n="admin.nav.dashboard">İdarəetmə</strong>
           <small data-i18n="app.short">BDU Müraciət</small>
@@ -132,7 +135,7 @@
         </section>
 
         <section data-admin-view="appeals" aria-label="Müraciətlər" hidden>
-          <div class="toolbar" id="appeals-toolbar">
+          <div class="toolbar toolbar--filters" id="appeals-toolbar">
             <div class="field search">
               <label for="a-search" data-i18n="admin.filter.search">Axtarış</label>
               <input type="search" id="a-search" data-i18n-placeholder="admin.filter.searchPh" placeholder="Kod, mövzu, ad, e-poçt, mətn…">
@@ -166,6 +169,7 @@
               <label for="a-period" data-i18n="admin.filter.period">Dövr</label>
               <select id="a-period">
                 <option value="all" data-i18n="admin.period.all">Bütün dövrlər</option>
+                <option value="24h" data-i18n="admin.period.24h">Son 24 saat</option>
                 <option value="7d" data-i18n="admin.period.7d">Son 7 gün</option>
                 <option value="30d" data-i18n="admin.period.30d">Son 30 gün</option>
                 <option value="3m" data-i18n="admin.period.3m">Son 3 ay</option>
@@ -210,6 +214,7 @@
           </div>
 
           <p class="field-error" id="a-date-error" role="alert"></p>
+          <div class="filter-chips" id="filter-chips" hidden></div>
 
           <div class="flex" style="justify-content:space-between;margin:14px 0 8px">
             <span class="muted small" id="appeals-count">—</span>
@@ -260,7 +265,7 @@
               <h3><i class="fa-solid fa-chart-pie" aria-hidden="true"></i> <span data-i18n="admin.ai.report.title">Ümumi AI hesabatı</span></h3>
               <p class="muted small" data-i18n="admin.ai.report.desc">Seçilmiş müraciətlər toplusu üzrə ümumi vəziyyət, əsas mövzular, təcili diqqət tələb edənlər və tövsiyələr.</p>
 
-              <div class="admin-ai-controls">
+              <div class="admin-ai-controls" id="ai-report-filters">
                 <div class="field">
                   <label for="ai-report-scope" data-i18n="admin.ai.report.scope">Əhatə</label>
                   <select id="ai-report-scope">
@@ -268,6 +273,53 @@
                     <option value="filtered" data-i18n="admin.ai.report.scopeFiltered">Aktiv filtrlərə uyğun</option>
                   </select>
                 </div>
+                <div class="field">
+                  <label for="ai-report-period" data-i18n="admin.ai.report.period">Dövr</label>
+                  <select id="ai-report-period">
+                    <option value="all" data-i18n="admin.period.all">Bütün dövrlər</option>
+                    <option value="24h" data-i18n="admin.period.24h">Son 24 saat</option>
+                    <option value="7d" data-i18n="admin.period.7d">Son 7 gün</option>
+                    <option value="30d" data-i18n="admin.period.30d">Son 30 gün</option>
+                    <option value="3m" data-i18n="admin.period.3m">Son 3 ay</option>
+                    <option value="6m" data-i18n="admin.period.6m">Son 6 ay</option>
+                    <option value="1y" data-i18n="admin.period.1y">Son 1 il</option>
+                    <option value="2y" data-i18n="admin.period.2y">Son 2 il</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ai-report-status" data-i18n="admin.ai.report.status">Status</label>
+                  <select id="ai-report-status"><option value="all" data-i18n="common.all">Hamısı</option></select>
+                </div>
+                <div class="field">
+                  <label for="ai-report-category" data-i18n="admin.ai.report.category">Kateqoriya</label>
+                  <select id="ai-report-category"><option value="all" data-i18n="common.all">Hamısı</option></select>
+                </div>
+                <div class="field">
+                  <label for="ai-report-priority" data-i18n="admin.ai.report.priority">Prioritet</label>
+                  <select id="ai-report-priority">
+                    <option value="all" data-i18n="common.all">Hamısı</option>
+                    <option value="critical" data-i18n="priority.critical">Təcili</option>
+                    <option value="high" data-i18n="priority.high">Vacib</option>
+                    <option value="normal" data-i18n="priority.normal">Adi</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ai-report-type" data-i18n="admin.ai.report.type">Növ</label>
+                  <select id="ai-report-type">
+                    <option value="all" data-i18n="admin.filter.typeAll">Hamısı</option>
+                    <option value="anon" data-i18n="admin.filter.typeAnon">Anonim</option>
+                    <option value="named" data-i18n="admin.filter.typeNamed">Adlı</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ai-report-limit" data-i18n="admin.ai.report.limit">Nümunə</label>
+                  <select id="ai-report-limit">
+                    <option value="25" selected>25</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                  </select>
+                </div>
+                <p class="muted small" id="ai-report-selected"></p>
                 <button type="button" class="btn btn-primary" id="ai-report-run">
                   <span class="btn-label"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> <span data-i18n="admin.ai.report.run">Hesabat yarat</span></span>
                   <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> <span data-i18n="admin.ai.report.running">Təhlil olunur…</span></span>
@@ -310,13 +362,7 @@
             <h3><i class="fa-solid fa-key" aria-hidden="true"></i> <span data-i18n="admin.ai.cfg.title">AI ayarları (Gemini)</span></h3>
             <p class="muted small" data-i18n="admin.ai.cfg.desc">Açar Supabase settings/app.json faylında saxlanılır və bütün cihazlarda istifadə olunur.</p>
             <form id="ai-cfg-form" novalidate autocomplete="off">
-              <div class="field">
-                <label for="ai-cfg-key" data-i18n="admin.ai.cfg.key">Gemini API açarı</label>
-                <div class="input-with-btn">
-                  <input type="password" id="ai-cfg-key" autocomplete="new-password" spellcheck="false" data-i18n-placeholder="admin.ai.cfg.keyPh" placeholder="AIza…">
-                  <button type="button" class="btn btn-outline" id="ai-cfg-toggle-key" aria-label="Açarı göstər" title="Açarı göstər"><i class="fa-regular fa-eye" aria-hidden="true"></i></button>
-                </div>
-              </div>
+              <p class="hint" data-i18n="admin.ai.cfg.keyServer">API açarı saytda saxlanılmır və brauzerə göndərilmir — o, yalnız server tərəfə (Render mühit dəyişəni GEMINI_API_KEY) verilir.</p>
               <div class="field">
                 <label for="ai-cfg-model" data-i18n="admin.ai.cfg.model">Model</label>
                 <input type="text" id="ai-cfg-model" placeholder="gemini-3.5-flash-lite" spellcheck="false">

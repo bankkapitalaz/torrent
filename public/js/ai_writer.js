@@ -24,6 +24,13 @@ export const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const FALLBACK_GEMINI_MODELS = [DEFAULT_GEMINI_MODEL, 'gemini-flash-lite-latest'];
 
+/**
+ * Server tərəfli AI gateway (Cloudflare Worker). API açarı YALNIZ burada —
+ * brauzerə, repoya və Supabase parametrlərinə yazılmır. Sorğu formatı:
+ *   POST {proxyUrl}  { question, context }  →  { answer }
+ */
+export const AI_GATEWAY_URL = 'https://bdu-ai-proxy.kmmmdova06.workers.dev';
+
 export const MAX_WRITER_INPUT = 8000;
 export const MAX_WRITER_INSTRUCTION = 300;
 
@@ -160,6 +167,70 @@ export function extractGeminiText(data) {
   return text;
 }
 
+/**
+ * Server gateway çağırışı. `system` + təlimat `question`-a, istifadəçi mətni
+ * (və ya kontekst qutusu: <text>, <appeal>, <appeals>) `context`-ə gedir.
+ * Bu format sayədə gateway tərəfindəki təhlükəsizlik filtri mətn məzmununu
+ * bloklamır (açar serverdə qalır).
+ */
+function splitGatewayPayload(system, prompt) {
+  const text = String(prompt ?? '').trim();
+  const match = text.match(/^([\s\S]*?)<(text|appeal|appeals)>\s*([\s\S]*?)\s*<\/\2>\s*$/);
+  if (match) {
+    const instructions = `${system ? `${system}\n` : ''}${match[1]}`.trim();
+    return { question: instructions, context: match[3] };
+  }
+  return { question: `${system ? `${system}\n` : ''}${text}`.trim(), context: '' };
+}
+
+export async function callAiGateway({
+  system = '',
+  prompt,
+  model = '',
+  timeoutMs = 30000,
+  fetchImpl = null,
+  proxyUrl = AI_GATEWAY_URL
+} = {}) {
+  const userText = String(prompt ?? '').trim();
+  if (!userText) throw new AiError('EMPTY', 'Prompt is empty');
+  const url = String(proxyUrl ?? '').trim();
+  if (!url) throw new AiError('NO_KEY', 'AI service is not configured');
+  const doFetch = fetchImpl || (typeof fetch === 'function' ? fetch : null);
+  if (!doFetch) throw new AiError('NETWORK', 'fetch is not available');
+
+  const { question, context } = splitGatewayPayload(system, userText);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.max(1000, Number(timeoutMs) || 30000));
+  let res;
+  try {
+    res = await doFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, context }),
+      signal: controller.signal
+    });
+  } catch (err) {
+    clearTimeout(timer);
+    if (err?.name === 'AbortError') throw new AiError('TIMEOUT', 'AI request timed out');
+    throw new AiError('NETWORK', 'AI request failed', { detail: String(err?.message || err) });
+  }
+  clearTimeout(timer);
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const msg = String(data?.error || `HTTP ${res.status}`);
+    if (res.status === 429) throw new AiError('QUOTA', 'Rate limit', { status: res.status, detail: msg });
+    if (res.status >= 500) throw new AiError('SERVER', 'Server error', { status: res.status, detail: msg });
+    throw new AiError('HTTP', `HTTP ${res.status}`, { status: res.status, detail: msg });
+  }
+  const text = String(data?.answer ?? data?.text ?? '').trim();
+  if (!text) throw new AiError('EMPTY_RESULT', 'Empty AI result');
+  if (/^Təhlükəsizlik səbəbilə bu sorğuya cavab verə bilmirəm/i.test(text)) {
+    throw new AiError('SAFETY', 'Blocked by AI safety filter');
+  }
+  return { text, model: normalizeModelName(model) || DEFAULT_GEMINI_MODEL };
+}
+
 function mapHttpError(status, data) {
   const apiMsg = String(data?.error?.message || '');
   const apiStatus = String(data?.error?.status || '');
@@ -188,12 +259,17 @@ export async function callGemini({
   temperature = 0.3,
   maxOutputTokens = 2048,
   timeoutMs = 30000,
-  fetchImpl = null
+  fetchImpl = null,
+  proxyUrl = AI_GATEWAY_URL
 } = {}) {
   const key = String(apiKey ?? '').trim();
-  if (!key) throw new AiError('NO_KEY', 'Gemini API key is not configured');
   const userText = String(prompt ?? '').trim();
   if (!userText) throw new AiError('EMPTY', 'Prompt is empty');
+
+  // Açar verilməyibsə — server tərəfli gateway istifadə olunur (açar serverdədir).
+  if (!key) {
+    return callAiGateway({ system, prompt: userText, model, timeoutMs, fetchImpl, proxyUrl });
+  }
 
   const doFetch = fetchImpl || (typeof fetch === 'function' ? fetch : null);
   if (!doFetch) throw new AiError('NETWORK', 'fetch is not available');

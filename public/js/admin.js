@@ -61,7 +61,7 @@ const state = {
   failed: [],
   filters: {
     query: '', status: 'all', category: 'all', priority: 'all',
-    anonymous: 'all', from: '', to: '', due: 'all', sort: 'newest', period: 'all'
+    anonymous: 'all', from: '', to: '', due: 'all', sort: 'newest', period: 'all', sinceIso: ''
   },
   page: 1,
   perPage: 25,
@@ -376,22 +376,27 @@ function renderDashboard() {
   const grid = $('#kpi-grid');
   if (grid) {
     const kpis = [
-      { label: t('admin.kpi.total'), value: stats.total, icon: 'fa-inbox', sub: t('admin.kpi.last7', { n: stats.last7 }) },
-      { label: t('admin.kpi.new'), value: stats.byStatus.new, icon: 'fa-sparkles', sub: t('admin.kpi.newSub') },
-      { label: t('admin.kpi.inProgress'), value: stats.byStatus.in_review + stats.byStatus.forwarded, icon: 'fa-person-walking-arrow-right', sub: t('admin.kpi.inProgressSub') },
-      { label: t('admin.kpi.resolved'), value: stats.byStatus.resolved, icon: 'fa-circle-check', sub: t('admin.kpi.resolvedSub', { p: stats.resolvedRate }) },
-      { label: t('admin.kpi.rejected'), value: stats.byStatus.rejected, icon: 'fa-circle-xmark', sub: t('admin.kpi.rejectedSub') },
-      { label: t('admin.kpi.anonymous'), value: stats.anonymous, icon: 'fa-user-secret', sub: t('admin.kpi.anonymousSub', { n: stats.named }) },
-      { label: t('admin.kpi.last30'), value: stats.last30, icon: 'fa-calendar-days', sub: t('admin.kpi.last30Sub') },
-      { label: t('admin.kpi.avg'), value: stats.avgResponseHours === null ? '—' : `${stats.avgResponseHours}`, icon: 'fa-clock', sub: t('admin.kpi.avgSub') }
+      { key: 'total', label: t('admin.kpi.total'), value: stats.total, icon: 'fa-inbox', sub: t('admin.kpi.last7', { n: stats.last7 }) },
+      { key: 'new', label: t('admin.kpi.new'), value: stats.byStatus.new, icon: 'fa-sparkles', sub: t('admin.kpi.newSub') },
+      { key: 'inProgress', label: t('admin.kpi.inProgress'), value: stats.byStatus.in_review + stats.byStatus.forwarded, icon: 'fa-person-walking-arrow-right', sub: t('admin.kpi.inProgressSub') },
+      { key: 'resolved', label: t('admin.kpi.resolved'), value: stats.byStatus.resolved, icon: 'fa-circle-check', sub: t('admin.kpi.resolvedSub', { p: stats.resolvedRate }) },
+      { key: 'rejected', label: t('admin.kpi.rejected'), value: stats.byStatus.rejected, icon: 'fa-circle-xmark', sub: t('admin.kpi.rejectedSub') },
+      { key: 'anonymous', label: t('admin.kpi.anonymous'), value: stats.anonymous, icon: 'fa-user-secret', sub: t('admin.kpi.anonymousSub', { n: stats.named }) },
+      { key: 'last30', label: t('admin.kpi.last30'), value: stats.last30, icon: 'fa-calendar-days', sub: t('admin.kpi.last30Sub') },
+      { key: 'avg', label: t('admin.kpi.avg'), value: stats.avgResponseHours === null ? '—' : `${stats.avgResponseHours}`, icon: 'fa-clock', sub: t('admin.kpi.avgSub') }
     ];
-    grid.innerHTML = kpis.map((k) => `
-      <div class="kpi">
+    grid.innerHTML = kpis.map((k) => {
+      const interactive = k.key !== 'avg';
+      const tag = interactive ? 'button' : 'div';
+      const attrs = interactive ? ` type="button" data-kpi="${k.key}" title="${escapeHtml(t('admin.kpi.open'))}"` : '';
+      return `
+      <${tag} class="kpi${interactive ? ' kpi-click' : ''}"${attrs}>
         <span><i class="fa-solid ${k.icon}" aria-hidden="true"></i> ${escapeHtml(k.label)}</span>
         <strong>${escapeHtml(String(k.value))}</strong>
         <small>${escapeHtml(k.sub)}</small>
-      </div>
-    `).join('');
+      </${tag}>
+    `;
+    }).join('');
   }
 
   const dailyWrap = $('#chart-daily');
@@ -524,7 +529,8 @@ function fillFilterSelects() {
   if (statusSel) {
     const cur = statusSel.value || 'all';
     statusSel.innerHTML = `<option value="all">${allLabel}</option>` +
-      STATUS_ORDER.map((s) => `<option value="${s}">${escapeHtml(getStatusLabel(s))}</option>`).join('');
+      STATUS_ORDER.map((s) => `<option value="${s}">${escapeHtml(getStatusLabel(s))}</option>`).join('') +
+      `<option value="in_progress">${escapeHtml(t('admin.kpi.inProgress'))}</option>`;
     statusSel.value = cur;
     if (statusSel.selectedIndex === -1) statusSel.value = 'all';
   }
@@ -593,6 +599,16 @@ function applyPeriod(period) {
   state.filters.period = period;
   const fromEl = $('#a-from');
   const toEl = $('#a-to');
+  // «Son 24 saat» — dəqiq vaxt üzrə (son 24 saat)
+  if (period === '24h') {
+    state.filters.sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    state.filters.from = '';
+    state.filters.to = '';
+    if (fromEl) fromEl.value = '';
+    if (toEl) toEl.value = '';
+    return;
+  }
+  state.filters.sinceIso = '';
   if (period === 'custom') {
     if (fromEl) fromEl.min = toDateInputValue(new Date(new Date().getFullYear() - 2, new Date().getMonth(), new Date().getDate()));
     if (toEl) toEl.max = toDateInputValue(new Date());
@@ -635,8 +651,37 @@ function dueCellHtml(a) {
   return `<span class="due-chip ${cls}">${escapeHtml(formatDate(`${a.due_date}T12:00:00`, { withTime: false }))}</span><small>${escapeHtml(text)}</small>`;
 }
 
+const FILTER_DUE_KEYS = { overdue: 'admin.filter.dueOverdue', today: 'admin.filter.dueToday', week: 'admin.filter.dueWeek', has: 'admin.filter.dueHas', none: 'admin.filter.dueNone' };
+
+function activeFilterChips() {
+  const f = state.filters;
+  const chips = [];
+  if (f.query) chips.push({ key: 'query', label: `«${truncate(f.query, 24)}»` });
+  if (f.status !== 'all') chips.push({ key: 'status', label: f.status === 'in_progress' ? t('admin.kpi.inProgress') : getStatusLabel(f.status) });
+  if (f.category !== 'all') chips.push({ key: 'category', label: getCategory(f.category).label });
+  if (f.priority !== 'all') chips.push({ key: 'priority', label: getPriorityLabel(f.priority) });
+  if (f.anonymous !== 'all') chips.push({ key: 'anonymous', label: f.anonymous === 'yes' ? t('admin.filter.typeAnon') : t('admin.filter.typeNamed') });
+  if (f.due !== 'all') chips.push({ key: 'due', label: t(FILTER_DUE_KEYS[f.due] || 'admin.filter.due') });
+  if (f.period && f.period !== 'all' && f.period !== 'custom') chips.push({ key: 'period', label: t(`admin.period.${f.period}`) });
+  if (f.from) chips.push({ key: 'from', label: `${t('admin.filter.from')}: ${f.from}` });
+  if (f.to) chips.push({ key: 'to', label: `${t('admin.filter.to')}: ${f.to}` });
+  return chips;
+}
+
+function renderFilterChips() {
+  const box = $('#filter-chips');
+  if (!box) return;
+  const chips = activeFilterChips();
+  box.hidden = chips.length === 0;
+  box.innerHTML = chips.map((c) => `
+    <button type="button" class="filter-chip" data-remove-filter="${escapeHtml(c.key)}" title="${escapeHtml(t('admin.filter.remove'))}">
+      <span>${escapeHtml(c.label)}</span><i class="fa-solid fa-xmark" aria-hidden="true"></i>
+    </button>`).join('');
+}
+
 function renderAppeals() {
   fillFilterSelects();
+  renderFilterChips();
   const list = getFiltered();
   const total = list.length;
   const perPage = state.perPage;
@@ -743,6 +788,7 @@ function initAppealsControls() {
     if (!el) return;
     el.addEventListener('change', () => {
       let value = el.value || '';
+      state.filters.sinceIso = '';
       if (value && isOlderThanTwoYears(value)) {
         // 2 ildən köhnə tarix seçilə bilməz — minimuma düzəldilir
         const min = el.min || '';
@@ -773,7 +819,7 @@ function initAppealsControls() {
   });
 
   $('#a-reset')?.addEventListener('click', () => {
-    state.filters = { query: '', status: 'all', category: 'all', priority: 'all', anonymous: 'all', from: '', to: '', due: 'all', sort: 'newest', period: 'all' };
+    state.filters = { query: '', status: 'all', category: 'all', priority: 'all', anonymous: 'all', from: '', to: '', due: 'all', sort: 'newest', period: 'all', sinceIso: '' };
     state.page = 1;
     const setVal = (id, val) => { const el = $(`#${id}`); if (el) el.value = val; };
     setVal('a-search', '');
@@ -816,6 +862,55 @@ function initAppealsControls() {
   $('#recent-list')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-open-appeal]');
     if (btn) openAppealDetail(btn.dataset.openAppeal);
+  });
+
+  // Aktiv filtr çipləri — bir kliklə filtri silmək
+  $('#filter-chips')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-remove-filter]');
+    if (!btn) return;
+    const key = btn.dataset.removeFilter;
+    const setVal = (id, val) => { const el = $(`#${id}`); if (el) el.value = val; };
+    if (key === 'query') { state.filters.query = ''; setVal('a-search', ''); }
+    else if (key === 'status') { state.filters.status = 'all'; setVal('a-status', 'all'); }
+    else if (key === 'category') { state.filters.category = 'all'; setVal('a-category', 'all'); }
+    else if (key === 'priority') { state.filters.priority = 'all'; setVal('a-priority', 'all'); }
+    else if (key === 'anonymous') { state.filters.anonymous = 'all'; setVal('a-anon', 'all'); }
+    else if (key === 'due') { state.filters.due = 'all'; setVal('a-due', 'all'); }
+    else if (key === 'from') { state.filters.from = ''; setVal('a-from', ''); state.filters.period = 'custom'; setVal('a-period', 'custom'); }
+    else if (key === 'to') { state.filters.to = ''; setVal('a-to', ''); state.filters.period = 'custom'; setVal('a-period', 'custom'); }
+    else if (key === 'period') {
+      state.filters.period = 'all'; state.filters.sinceIso = ''; state.filters.from = ''; state.filters.to = '';
+      setVal('a-period', 'all'); setVal('a-from', ''); setVal('a-to', '');
+    }
+    state.page = 1;
+    validateDateFilters();
+    renderAppeals();
+  });
+
+  // İdarə lövhəsindəki KPI kartına klik → müraciətlər bölməsinə uyğun filtr ilə keçid
+  $('#kpi-grid')?.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-kpi]');
+    if (!card) return;
+    const preset = card.dataset.kpi;
+    state.filters = { query: '', status: 'all', category: 'all', priority: 'all', anonymous: 'all', from: '', to: '', due: 'all', sort: 'newest', period: 'all', sinceIso: '' };
+    if (preset === 'new' || preset === 'resolved' || preset === 'rejected') state.filters.status = preset;
+    if (preset === 'inProgress') state.filters.status = 'in_progress';
+    if (preset === 'anonymous') state.filters.anonymous = 'yes';
+    if (preset === 'last7') { state.filters.period = '7d'; const r = periodRange('7d'); state.filters.from = r.from; state.filters.to = r.to; }
+    if (preset === 'last30') { state.filters.period = '30d'; const r = periodRange('30d'); state.filters.from = r.from; state.filters.to = r.to; }
+    state.page = 1;
+    const setVal = (id, val) => { const el = $(`#${id}`); if (el) el.value = val; };
+    setVal('a-search', '');
+    setVal('a-status', state.filters.status);
+    setVal('a-category', 'all');
+    setVal('a-priority', 'all');
+    setVal('a-anon', state.filters.anonymous);
+    setVal('a-from', state.filters.from);
+    setVal('a-to', state.filters.to);
+    setVal('a-due', 'all');
+    setVal('a-sort', 'newest');
+    setVal('a-period', state.filters.period);
+    setView('appeals');
   });
 }
 
@@ -1265,8 +1360,36 @@ function appealForAi(a) {
 }
 
 /** AI-ə verilən müraciət seçməsi (ən yenilər, maks. 25) */
-function aiAppealSample(list) {
-  return sortAppeals(list || [], 'newest').slice(0, 25).map(appealForAi);
+function aiAppealSample(list, max = 25) {
+  return sortAppeals(list || [], 'newest').slice(0, max).map(appealForAi);
+}
+
+/** AI hesabatı üçün əlavə filtrlər (dövr, status, kateqoriya, prioritet, növ) */
+function applyAiReportFilters(list) {
+  const period = $('#ai-report-period')?.value || 'all';
+  const status = $('#ai-report-status')?.value || 'all';
+  const category = $('#ai-report-category')?.value || 'all';
+  const priority = $('#ai-report-priority')?.value || 'all';
+  const type = $('#ai-report-type')?.value || 'all';
+  const filters = {
+    status, category, priority,
+    anonymous: type === 'anon' ? 'yes' : type === 'named' ? 'no' : 'all',
+    from: '', to: '', period, sinceIso: ''
+  };
+  if (period !== 'all') {
+    if (period === '24h') filters.sinceIso = new Date(Date.now() - 86400000).toISOString();
+    else { const r = periodRange(period); filters.from = r.from; filters.to = r.to; }
+  }
+  return filterAppeals(list || [], filters);
+}
+
+/** Hesabat üçün seçilmiş müraciət sayını göstərir */
+function updateAiReportCount() {
+  const el = $('#ai-report-selected');
+  if (!el) return;
+  const scope = $('#ai-report-scope')?.value || 'all';
+  const base = scope === 'filtered' ? getFiltered() : state.appeals;
+  el.textContent = t('admin.ai.report.selected', { n: applyAiReportFilters(base).length });
 }
 
 /** Müraciətlər üzrə qısa statistika mətni (AI sual-cavabı üçün) */
@@ -1302,15 +1425,13 @@ async function loadAiSettings() {
   } catch {
     cfg = resolveGeminiConfig(null);
   }
-  state.ai.apiKey = cfg.apiKey || '';
+  state.ai.apiKey = '';
   state.ai.model = cfg.model || '';
   state.ai.loaded = true;
-  const keyInput = $('#ai-cfg-key');
   const modelInput = $('#ai-cfg-model');
-  if (keyInput) keyInput.value = state.ai.apiKey;
   if (modelInput) modelInput.value = state.ai.model;
   const banner = $('#ai-nokey-banner');
-  if (banner) banner.hidden = Boolean(state.ai.apiKey);
+  if (banner) banner.hidden = true;
 }
 
 function renderAiReport() {
@@ -1363,9 +1484,23 @@ function renderAiQa() {
   box.scrollTop = box.scrollHeight;
 }
 
+function fillAiReportSelects() {
+  const st = $('#ai-report-status');
+  if (st && st.options.length <= 1) {
+    st.innerHTML = `<option value="all">${escapeHtml(t('common.all'))}</option>` +
+      STATUS_ORDER.map((x) => `<option value="${x}">${escapeHtml(getStatusLabel(x))}</option>`).join('');
+  }
+  const cat = $('#ai-report-category');
+  if (cat && cat.options.length <= 1) {
+    cat.innerHTML = `<option value="all">${escapeHtml(t('common.all'))}</option>` +
+      CATEGORIES.map((c) => `<option value="${c.id}">${escapeHtml(c.label)}</option>`).join('');
+  }
+}
+
 function renderAiView() {
+  fillAiReportSelects();
   const banner = $('#ai-nokey-banner');
-  if (banner) banner.hidden = Boolean(state.ai.apiKey);
+  if (banner) banner.hidden = true;
   const scopeSel = $('#ai-report-scope');
   if (scopeSel) {
     const filteredOpt = scopeSel.querySelector('option[value="filtered"]');
@@ -1377,6 +1512,7 @@ function renderAiView() {
   });
   renderAiReport();
   renderAiQa();
+  updateAiReportCount();
 }
 
 async function runAiReport() {
@@ -1384,19 +1520,16 @@ async function runAiReport() {
   const btn = $('#ai-report-run');
   const errBox = $('#ai-report-error');
   if (errBox) { errBox.hidden = true; errBox.textContent = ''; }
-  if (!state.ai.apiKey) {
-    showToast(t('ai.err.NO_KEY'), 'error');
-    $('#admin-ai-settings')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    return;
-  }
   const scope = $('#ai-report-scope')?.value || 'all';
-  const list = scope === 'filtered' ? getFiltered() : state.appeals;
+  const base = scope === 'filtered' ? getFiltered() : state.appeals;
+  const list = applyAiReportFilters(base);
   if (!list.length) {
     showToast(t('admin.ai.report.noAppeals'), 'error');
     return;
   }
   const totalCount = list.length;
-  const sample = aiAppealSample(list);
+  const sampleLimit = Number($('#ai-report-limit')?.value) || 25;
+  const sample = aiAppealSample(list, sampleLimit);
 
   state.ai.reportBusy = true;
   setLoading(btn, true);
@@ -1423,10 +1556,6 @@ async function runAiQa(question) {
   if (!q || state.ai.qaBusy) return;
   const errBox = $('#ai-qa-error');
   if (errBox) { errBox.hidden = true; errBox.textContent = ''; }
-  if (!state.ai.apiKey) {
-    showToast(t('ai.err.NO_KEY'), 'error');
-    return;
-  }
   if (!state.appeals.length) {
     showToast(t('admin.ai.report.noAppeals'), 'error');
     return;
@@ -1472,15 +1601,11 @@ async function saveAiConfig(e) {
   e?.preventDefault?.();
   const btn = $('#ai-cfg-save');
   const status = $('#ai-cfg-status');
-  const key = ($('#ai-cfg-key')?.value || '').trim();
   const model = ($('#ai-cfg-model')?.value || '').trim();
   setLoading(btn, true);
   try {
-    await saveSettings({ gemini_api_key: key, gemini_model: model });
-    state.ai.apiKey = key;
+    await saveSettings({ gemini_model: model });
     state.ai.model = model || CONFIG.gemini.model;
-    const banner = $('#ai-nokey-banner');
-    if (banner) banner.hidden = Boolean(key);
     if (status) status.textContent = t('admin.ai.cfg.saved');
     showToast(t('admin.ai.cfg.saved'), 'success');
     renderAiView();
@@ -1495,16 +1620,11 @@ async function saveAiConfig(e) {
 async function testAiConfig() {
   const btn = $('#ai-cfg-test');
   const status = $('#ai-cfg-status');
-  const key = ($('#ai-cfg-key')?.value || '').trim();
   const model = ($('#ai-cfg-model')?.value || '').trim();
-  if (!key) {
-    if (status) status.textContent = t('ai.err.NO_KEY');
-    return;
-  }
   setLoading(btn, true);
   if (status) status.textContent = t('admin.ai.cfg.testing');
   try {
-    const res = await testGeminiConnection({ apiKey: key, model });
+    const res = await testGeminiConnection({ model });
     if (status) status.textContent = t('admin.ai.cfg.testOk', { model: res.model, ms: res.ms });
   } catch (err) {
     if (status) status.textContent = t('admin.ai.cfg.testFail', { msg: aiErrorText(err) });
@@ -1523,6 +1643,10 @@ function initAiPanel() {
 
   $('#ai-report-run')?.addEventListener('click', runAiReport);
   $('#ai-report-scope')?.addEventListener('change', () => renderAiView());
+  $('#ai-report-filters')?.addEventListener('change', (e) => {
+    if (e.target && e.target.id === 'ai-report-scope') return;
+    updateAiReportCount();
+  });
 
   $('#ai-qa-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1547,11 +1671,6 @@ function initAiPanel() {
 
   $('#ai-cfg-form')?.addEventListener('submit', saveAiConfig);
   $('#ai-cfg-test')?.addEventListener('click', testAiConfig);
-  $('#ai-cfg-toggle-key')?.addEventListener('click', () => {
-    const input = $('#ai-cfg-key');
-    if (!input) return;
-    input.type = input.type === 'password' ? 'text' : 'password';
-  });
 }
 
 /* ---------- Detal modalı: fərdi müraciətin AI təhlili ---------- */
@@ -1603,10 +1722,6 @@ async function runDetailAnalysis() {
   if (!a || state.ai.detailBusy) return;
   const errBox = $('#d-ai-error');
   if (errBox) { errBox.hidden = true; errBox.textContent = ''; }
-  if (!state.ai.apiKey) {
-    if (errBox) { errBox.textContent = t('ai.err.NO_KEY'); errBox.hidden = false; }
-    return;
-  }
   const btn = $('#d-ai-run');
   state.ai.detailBusy = true;
   setLoading(btn, true);

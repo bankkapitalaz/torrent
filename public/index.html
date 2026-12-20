@@ -11,9 +11,12 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" as="image" href="/img/bdu-building-1100.jpg" fetchpriority="high">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css">
+  <link rel="preload" as="image" href="/img/bdu-building-1100.webp" type="image/webp" fetchpriority="high">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"></noscript>
+  <link rel="preload" as="style" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css"></noscript>
   <link rel="stylesheet" href="/css/styles.css">
   <script src="/js/env.js"></script>
   <script src="/vendor/supabase.js"></script>
@@ -25,7 +28,7 @@
   <header class="site-header" id="site-header">
     <div class="container header-inner">
       <a class="brand" href="/" data-i18n-aria-label="a11y.home" aria-label="BDU Müraciət Sistemi — Ana səhifə">
-        <img class="brand-logo" src="/img/logo.png" data-i18n-alt="a11y.logo" alt="Bakı Dövlət Universitetinin emblemi" width="44" height="44">
+        <img class="brand-logo" src="/img/logo-96.png" data-i18n-alt="a11y.logo" alt="Bakı Dövlət Universitetinin emblemi" width="44" height="44">
         <span class="brand-text">
           <strong data-i18n="app.short">BDU Müraciət</strong>
           <small data-i18n="app.org">Bakı Dövlət Universiteti</small>
@@ -257,13 +260,8 @@
                 </div>
                 <div class="field-row">
                   <div class="field">
-                    <label for="f-priority" data-i18n="apply.priority">Prioritet</label>
-                    <select id="f-priority" name="priority">
-                      <option value="normal">Adi — ümumi qaydada baxılır</option>
-                      <option value="high">Vacib — qısa müddətdə diqqət tələb edir</option>
-                      <option value="critical">Təcili — dərhal müdaxilə tələb edir</option>
-                    </select>
-                    <p class="field-error" id="f-priority-error" role="alert"></p>
+                    <span class="label" data-i18n="apply.priority">Prioritet</span>
+                    <p class="hint" data-i18n="apply.priorityAutoHint">Prioritet süni intellekt (AI) tərəfindən avtomatik müəyyən edilir və müraciət uyğun priorioritetlə məsul bölməyə ötürülür.</p>
                   </div>
                   <div class="field">
                     <label for="f-due-date" data-i18n="apply.dueDate">Cavabın son tarixi</label>

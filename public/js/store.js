@@ -392,7 +392,7 @@ export async function getAttachmentUrl(path, expiresIn = 300) {
 /* Sayt parametrləri (settings/app.json)                               */
 /* ------------------------------------------------------------------ */
 
-const DEFAULT_SETTINGS = { ai_backend_url: '', gemini_api_key: '', gemini_model: '' };
+const DEFAULT_SETTINGS = { ai_backend_url: '', gemini_model: '' };
 
 function readCachedSettings() {
   try {
@@ -419,7 +419,7 @@ export async function getSettings({ force = false } = {}) {
   if (!force) {
     const cached = readCachedSettings();
     // Köhnə keşlərdə gemini sahələri olmaya bilər — o halda Supabase-dən yenidən oxunur
-    if (cached && cached.ai_backend_url !== undefined && cached.gemini_api_key !== undefined && cached.gemini_model !== undefined) {
+    if (cached && cached.ai_backend_url !== undefined && cached.gemini_model !== undefined) {
       return { ...DEFAULT_SETTINGS, ...cached };
     }
   }
@@ -428,6 +428,8 @@ export async function getSettings({ force = false } = {}) {
     const parsed = text ? safeJsonParse(text, null) : null;
     if (parsed && typeof parsed === 'object') {
       const settings = { ...DEFAULT_SETTINGS, ...parsed };
+      // API açarı saytda saxlanılmır — köhnə parametrlərdən gələn açar dərhal silinir
+      delete settings.gemini_api_key;
       writeCachedSettings(settings);
       return settings;
     }
@@ -442,6 +444,7 @@ export async function getSettings({ force = false } = {}) {
 export async function saveSettings(patch) {
   const current = await getSettings({ force: true });
   const next = { ...current, ...patch, updated_at: new Date().toISOString() };
+  delete next.gemini_api_key;
   await uploadObject(CONFIG.supabase.settingsPath, JSON.stringify(next), 'application/json');
   writeCachedSettings(next);
   return next;
@@ -465,13 +468,13 @@ export function resolveAiBaseUrl(settings) {
 
 /**
  * Gemini konfiqurasiyasını qaytarır.
- * Prioritet: Supabase `settings/app.json` (gemini_api_key / gemini_model) → `env.js` (ENV.GEMINI_API_KEY) → config.
+ * Model: Supabase `settings/app.json` (`gemini_model`) → config. API açarı frontend-də saxlanılmır.
  * @returns {{ apiKey: string, model: string, timeoutMs: number }}
  */
 export function resolveGeminiConfig(settings) {
   const s = settings && typeof settings === 'object' ? settings : {};
-  // API açarı YALNIZ admin paneldən (Supabase settings/app.json) götürülür.
-  const apiKey = String(s.gemini_api_key || '').trim();
+  // API açarı saytda YOXDUR — bütün AI çağırışları server tərəfli gateway üzərindən gedir.
+  const apiKey = '';
   const model = String(s.gemini_model || CONFIG.gemini.model || '').trim();
   return { apiKey, model, timeoutMs: CONFIG.gemini.timeoutMs || 30000 };
 }

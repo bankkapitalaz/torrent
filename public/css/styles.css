@@ -1511,33 +1511,33 @@ table.data .td-due small { display: block; color: var(--muted); font-size: .74re
 .hero--photo {
   background:
     linear-gradient(180deg, rgba(9, 31, 49, .88) 0%, rgba(13, 46, 70, .80) 50%, rgba(10, 36, 56, .92) 100%),
-    url('/img/bdu-building-1100.jpg') center 42% / cover no-repeat;
+    url('/img/bdu-building-1100.webp') center 42% / cover no-repeat;
 }
 @media (max-width: 767px) {
   .hero--photo {
     background:
       linear-gradient(180deg, rgba(9, 31, 49, .90) 0%, rgba(13, 46, 70, .84) 50%, rgba(10, 36, 56, .94) 100%),
-      url('/img/bdu-building-720.jpg') center 45% / cover no-repeat;
+      url('/img/bdu-building-720.webp') center 45% / cover no-repeat;
   }
 }
 @media (max-width: 479px) {
   .hero--photo {
     background:
       linear-gradient(180deg, rgba(9, 31, 49, .92) 0%, rgba(13, 46, 70, .86) 50%, rgba(10, 36, 56, .95) 100%),
-      url('/img/bdu-building-480.jpg') center 45% / cover no-repeat;
+      url('/img/bdu-building-480.webp') center 45% / cover no-repeat;
   }
 }
 @media (min-width: 1400px) {
   .hero--photo {
     background:
       linear-gradient(180deg, rgba(9, 31, 49, .86) 0%, rgba(13, 46, 70, .78) 50%, rgba(10, 36, 56, .90) 100%),
-      url('/img/bdu-building-1600.jpg') center 42% / cover no-repeat;
+      url('/img/bdu-building-1600.webp') center 42% / cover no-repeat;
   }
 }
 :root[data-theme="dark"] .hero--photo {
   background:
     linear-gradient(180deg, rgba(6, 20, 32, .92) 0%, rgba(10, 34, 52, .86) 50%, rgba(7, 24, 38, .95) 100%),
-    url('/img/bdu-building-1100.jpg') center 42% / cover no-repeat;
+    url('/img/bdu-building-1100.webp') center 42% / cover no-repeat;
 }
 .hero--photo::after { display: none; }
 
@@ -1556,8 +1556,7 @@ table.data .td-due small { display: block; color: var(--muted); font-size: .74re
 
 .track-lost { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .track-lost .btn-link { font-size: .84rem; }
-/* ==========================================================================
-   ÇATBOT — Müraciət kartı (Answer-to-Action)
+/* ===================================================================   ÇATBOT — Müraciət kartı (Answer-to-Action)
    ========================================================================== */
 
 .chat-action-card {
@@ -1598,3 +1597,83 @@ table.data .td-due small { display: block; color: var(--muted); font-size: .74re
   background: var(--blue-50);
   color: var(--accent);
 }
+=======
+
+/* ==========================================================================
+   Filtr paneli — səliqəli görünüş (admin müraciətlər) + aktiv filtr çipləri
+   ========================================================================== */
+.toolbar--filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  align-items: end;
+  padding: 16px;
+  border-radius: 14px;
+  box-shadow: var(--shadow-sm);
+}
+.toolbar--filters .field { margin: 0; min-width: 0; flex: none; }
+.toolbar--filters .field label { font-size: .76rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.toolbar--filters .field input, .toolbar--filters .field select { width: 100%; }
+.toolbar--filters .search { grid-column: span 2; }
+.toolbar--filters .toolbar-action { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+.toolbar--filters #a-reset { align-self: end; white-space: nowrap; }
+@media (max-width: 639px) {
+  .toolbar--filters .search { grid-column: span 1; }
+  .toolbar--filters { grid-template-columns: 1fr 1fr; }
+}
+.filter-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.filter-chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  border: 1px solid var(--blue-200); background: var(--blue-50); color: var(--accent);
+  border-radius: 999px; padding: 5px 10px 5px 12px; font-family: inherit; font-size: .8rem; font-weight: 600;
+  cursor: pointer; transition: background .15s ease, border-color .15s ease;
+}
+.filter-chip i { font-size: .7rem; opacity: .75; }
+.filter-chip:hover { background: var(--err-bg); border-color: var(--err); color: var(--err); }
+.filter-chip:hover i { opacity: 1; }
+
+/* KPI kartına klik (idarə lövhəsi → müraciətlər) */
+.kpi.kpi-click {
+  cursor: pointer; text-align: left; font-family: inherit; width: 100%;
+  transition: border-color .15s ease, box-shadow .15s ease, transform .08s ease;
+}
+.kpi.kpi-click:hover { border-color: var(--blue-200); box-shadow: var(--shadow); transform: translateY(-1px); }
+.kpi.kpi-click:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:root[data-theme="dark"] .filter-chip { background: rgba(31, 106, 158, .25); border-color: rgba(31, 106, 158, .55); color: #cfe6f7; }
+:root[data-theme="dark"] .filter-chip:hover { background: rgba(194, 47, 47, .22); border-color: var(--err); color: #ffb4b4; }
+
+/* ==========================================================================
+   AI təklif blokları (forma: kateqoriya təklifi və hazır şablonlar)
+   ========================================================================== */
+.ai-suggest-box, .ai-tpl-box {
+  margin-top: 10px; padding: 10px 12px; border-radius: 12px;
+  background: linear-gradient(120deg, var(--blue-50), var(--card) 75%);
+  border: 1px dashed var(--blue-200);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+}
+.ai-tpl-box { flex-direction: column; align-items: stretch; gap: 8px; }
+.ai-suggest-label { flex: 1 1 200px; font-size: .88rem; color: var(--ink); }
+.ai-suggest-label strong { color: var(--accent); }
+.ai-suggest-actions { display: inline-flex; gap: 6px; }
+.btn-mini {
+  width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); font-family: inherit; font-size: 1rem; font-weight: 700;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  transition: background .15s ease, border-color .15s ease, transform .08s ease;
+}
+.btn-mini:hover { transform: translateY(-1px); }
+.btn-mini:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn-accept { color: var(--ok); border-color: var(--ok-border); background: var(--ok-bg); }
+.btn-accept:hover { background: #d7f0e2; }
+.btn-reject { color: var(--err); border-color: #f3c9c9; background: var(--err-bg); }
+.btn-reject:hover { background: #fbdcdc; }
+.ai-tpl-title { font-size: .8rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.ai-tpl-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip.ai-tpl-chip {
+  border: 1px solid var(--line); background: var(--card); color: var(--accent);
+  border-radius: 999px; padding: 6px 12px; font-family: inherit; font-size: .82rem; cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+.chip.ai-tpl-chip:hover { background: var(--blue-50); border-color: var(--blue-200); }
+:root[data-theme="dark"] .ai-suggest-box,
+:root[data-theme="dark"] .ai-tpl-box { background: linear-gradient(120deg, rgba(31, 106, 158, .18), var(--card) 75%); border-color: rgba(31, 106, 158, .5); }

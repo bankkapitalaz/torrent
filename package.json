@@ -5,7 +5,7 @@
   "type": "module",
   "description": "BDU tələbə müraciətləri və məlumat sistemi (statik sayt, Supabase Auth + Storage + PostgreSQL)",
   "scripts": {
-    "build": "node scripts/build-env.mjs",
+    "build": "node scripts/build-env.mjs && node scripts/build-kb.mjs && node scripts/sync-spa.mjs",
     "serve": "python3 -m http.server 3000 --directory public",
     "test:unit": "node --test tests/unit/*.test.mjs",
     "test:e2e": "node tests/e2e/run.mjs",

@@ -17,6 +17,13 @@
  * Variables). `env.js` yoxdursa aşağıdakı ehtiyat dəyərlər işlədilir —
  * publishable açar paylaşıla bilən açardır (RLS qaydaları onu məhdudlaşdırır).
  *
+ * SİYASƏT: Gemini (və digər AI) API açarları saytda — nə kodda, nə də
+ * Supabase parametrlərində SAXLANILMIR. Bütün AI sorğuları server tərəfli
+ * proxylər vasitəsilə aparılır:
+ *   • Cloudflare Worker proxysi (CONFIG.ai.proxyUrl) — açar Worker-dədir
+ *   • FastAPI backend `/ai/generate` (CONFIG.ai.baseUrl / settings.ai_backend_url)
+ *     — açar Render mühit dəyişəni `GEMINI_API_KEY`-dədir
+ *
  * Supabase layihəsi: oiarsdlsfcrlanjfuwkh
  * Bucket: bdu-muraciet (private + RLS siyasətləri — supabase/schema.sql)
  */
@@ -57,27 +64,26 @@ export const CONFIG = {
   },
 
   /**
-   * AI köməkçi servisi (ai_backend/app.py).
-   * Render-də deploy etdikdən sonra servisin ünvanını Admin → Ayarlar
-   * bölməsində yazın (Supabase-də settings/app.json faylında saxlanılır).
-   * Boş olduqda sayt heç bir xarici sorğu göndərmir və çatbot cavabı
-   * yerli bilik bazasından verir.
+   * AI köməkçi servisi (ai_backend/app.py) — FastAPI backend.
+   * Ünvanı Admin → AI köməkçi → «AI ayarları» bölməsindən təyin etmək olar
+   * (Supabase-də settings/app.json faylında `ai_backend_url` kimi saxlanılır).
+   * Backend həm çatbotu (`/check-ticket`), həm də AI proxy-ni (`/ai/generate`)
+   * təqdim edir; Gemini açarı yalnız serverdə (mühit dəyişəni) saxlanılır.
    */
   ai: {
     baseUrl: '',
+    /** Server tərəfli AI proxysi (açar Worker-dədir — brauzerə verilmir) */
+    proxyUrl: 'https://bdu-ai-proxy.kmmmdova06.workers.dev',
     timeoutMs: 25000,
     healthTimeoutMs: 4000
   },
 
   /**
-   * Gemini (AI Yazı Köməkçisi + Admin AI) konfiqurasiyası.
-   * Açar `env.js` (ENV.GEMINI_API_KEY) və ya Supabase `settings/app.json`
-   * (`gemini_api_key`) faylından götürülür. Prioritet: settings → env.js.
+   * AI model parametrləri.
+   * API açarı YOXDUR: bu faylda da, `env.js`-də də, Supabase parametrlərində
+   * də saxlanılmır. Bütün çağırışlar server tərəfli proxy/backend üzərindən gedir.
    */
   gemini: {
-    // API açarı frontend/env faylında saxlanılmır — yalnız admin paneldən
-    // (Supabase settings/app.json → gemini_api_key) oxunur.
-    apiKey: '',
     model: 'gemini-3.5-flash-lite',
     timeoutMs: 30000
   },

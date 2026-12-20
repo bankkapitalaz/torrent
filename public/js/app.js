@@ -334,7 +334,8 @@ const aiSuggestState = {
   rejectedIds: new Set(),
   candidates: [],
   currentIndex: 0,
-  timer: null
+  timer: null,
+  lastQuery: ''
 };
 
 function scoreCategoriesForText(query) {
@@ -387,7 +388,14 @@ function renderAiCategorySuggestion() {
   const { catBox } = ensureAiAssistContainers();
   if (!catBox) return;
 
-  const pool = aiSuggestState.candidates.filter((c) => !aiSuggestState.rejectedIds.has(c.id));
+  const selected = $('#f-category')?.value || '';
+  const seen = new Set();
+  const pool = aiSuggestState.candidates.filter((c) => {
+    if (!c || seen.has(c.id)) return false;
+    if (aiSuggestState.rejectedIds.has(c.id) || c.id === selected) return false;
+    seen.add(c.id);
+    return true;
+  });
   const currentCat = pool[0] || null;
 
   if (!aiSuggestState.candidates.length) {
@@ -427,7 +435,7 @@ function renderAiTemplates() {
     return;
   }
 
-  const list = AI_TEMPLATES_BY_CAT[catId] || (catId ? AI_TEMPLATES_BY_CAT.diger : []);
+  const list = catId ? [...new Set(AI_TEMPLATES_BY_CAT[catId] || AI_TEMPLATES_BY_CAT.diger || [])] : [];
   if (!list.length) {
     tplBox.hidden = true;
     tplBox.innerHTML = '';
@@ -450,7 +458,14 @@ function scheduleAiSuggestions() {
   aiSuggestState.timer = setTimeout(() => {
     const subj = $('#f-subject')?.value || '';
     const desc = $('#f-description')?.value || '';
-    aiSuggestState.candidates = scoreCategoriesForText(`${subj} ${desc}`);
+    const query = `${subj} ${desc}`.trim();
+    // Mətn dəyişdikdə əvvəlki «rədd edilmiş» təkliflər sıfırlanır — köhnə seçimlər
+    // yeni mətnə qarışmır, təkrar/qarışıq təklif göstərilmir.
+    if (query !== aiSuggestState.lastQuery) {
+      aiSuggestState.rejectedIds.clear();
+      aiSuggestState.lastQuery = query;
+    }
+    aiSuggestState.candidates = scoreCategoriesForText(query);
     renderAiCategorySuggestion();
     renderAiTemplates();
   }, 350);
@@ -740,7 +755,7 @@ function collectApplyData() {
     description: v('f-description'),
     faculty: v('f-faculty'),
     study_level: v('f-level'),
-    priority: v('f-priority') || 'normal',
+    priority: '',
     due_date: v('f-due-date'),
     anonymous,
     full_name: anonymous ? '' : v('f-name'),
@@ -807,7 +822,7 @@ function renderReview() {
     [t('review.unit'), cat.unit],
     [t('review.faculty'), d.faculty ? localizeFaculty(d.faculty) : '—'],
     [t('review.level'), level],
-    [t('review.priority'), getPriorityLabel(d.priority)],
+    [t('review.priority'), d.priority ? getPriorityLabel(d.priority) : t('apply.priorityAuto')],
     [t('review.due'), d.due_date ? formatDate(`${d.due_date}T12:00:00`, { withTime: false }) : '—'],
     [t('review.type'), d.anonymous ? t('type.anonymous') : t('type.named')],
     [t('review.name'), d.anonymous ? t('review.anonHidden') : (d.full_name || '—')],
@@ -904,18 +919,17 @@ async function submitAppeal() {
     let aiPriorityReason = '';
     try {
       const cfg = await getGeminiConfig();
-      if (cfg.apiKey) {
-        const detected = await detectPriority({
-          subject: data.subject,
-          description: data.description,
-          category: data.category,
-          categoryLabel: getCategory(data.category).label,
-          due_date: data.due_date
-        }, { apiKey: cfg.apiKey, model: cfg.model, timeoutMs: 15000 });
-        if (detected && ['normal', 'high', 'critical'].includes(detected.priority)) {
-          aiPriority = detected.priority;
-          aiPriorityReason = detected.reason || '';
-        }
+      // Açar brauzerdə deyil — çağırış server tərəfli AI gateway üzərindən gedir.
+      const detected = await detectPriority({
+        subject: data.subject,
+        description: data.description,
+        category: data.category,
+        categoryLabel: getCategory(data.category).label,
+        due_date: data.due_date
+      }, { model: cfg.model, timeoutMs: 15000 });
+      if (detected && ['normal', 'high', 'critical'].includes(detected.priority)) {
+        aiPriority = detected.priority;
+        aiPriorityReason = detected.reason || '';
       }
     } catch (err) {
       console.warn('Prioritet AI ilə müəyyən edilmədi, seçilmiş prioritet istifadə olunur:', err);
@@ -927,7 +941,7 @@ async function submitAppeal() {
       description: data.description,
       faculty: data.faculty,
       study_level: data.study_level,
-      priority: aiPriority || data.priority,
+      priority: aiPriority || data.priority || 'normal',
       due_date: data.due_date || '',
       anonymous: data.anonymous,
       direction: categoryUnitCanonical(data.category) || getCategory(data.category).unitCanonical,
@@ -1692,36 +1706,27 @@ const srcHtml = safeSources.length
 const qLower = (state.chat.messages.filter(m => m.role === 'user').slice(-1)[0]?.text || '').toLowerCase();
   let act = meta.action;
   if (role === 'bot' && !act) {
+    const buildAct = (catId, subject) => ({
+      category: catId,
+      categoryLabel: getCategory(catId).label,
+      subject,
+      unit: localizeUnit(categoryUnitCanonical(catId) || getCategory(catId).unitCanonical),
+      description: qLower
+    });
     if (/kabinet|gire bilmir|girə bilmir|şifrə|parol|wifi|portal/.test(qLower)) {
-      act = {
-        category: 'it',
-        categoryLabel: 'IT və elektron xidmətlər',
-        subject: 'Elektron kabinetə giriş problemi',
-        unit: 'İNİS / IT Mərkəzi',
-        description: qLower
-      };
+      act = buildAct('it', t('chat.action.cardKit'));
     } else if (/cədvəl|cedvel|saat|auditoriya|dərs|ders/.test(qLower)) {
-      act = {
-        category: 'ders-cedveli',
-        categoryLabel: 'Təhsil və tədris məsələləri',
-        subject: 'Dərs cədvəlində uyğunsuzluq',
-        unit: 'Tədrisin təşkili və idarə olunması Mərkəzi',
-        description: qLower
-      };
+      act = buildAct('ders-cedveli', t('chat.action.cardSchedule'));
     } else if (/şikayət|sikayet|apellyasiya|müraciət|muraciet|ərizə|erize/.test(qLower)) {
-      act = {
-        category: 'imtahan',
-        categoryLabel: 'Ümumi müraciət / Şikayət',
-        subject: 'Çatbot üzərindən müraciət',
-        unit: 'Fakültə dekanlığı / Müvafiq bölmə',
-        description: qLower
-      };
+      act = buildAct('sikayet', t('chat.action.cardAppeal'));
     }
   }
 const actionHtml = (role === 'bot' && !isOutOfScope && act)
     ? `<div class="chat-action-card" data-appeal-card>
          <div class="chat-action-meta">
-           <strong>Yönləndiriləcək şöbə:</strong> ${escapeHtml(act.unit || 'Sənədlər və müraciətlərlə iş şöbəsi')}
+           <span><strong>${escapeHtml(t('chat.action.category'))}:</strong> ${escapeHtml(act.categoryLabel || act.category || '—')}</span>
+           <span><strong>${escapeHtml(t('chat.action.subject'))}:</strong> ${escapeHtml(act.subject || '—')}</span>
+           <span><strong>${escapeHtml(t('chat.action.unit'))}:</strong> ${escapeHtml(act.unit || '')}</span>
          </div>
          <div class="chat-action-actions">
            <button
@@ -1732,7 +1737,7 @@ const actionHtml = (role === 'bot' && !isOutOfScope && act)
              data-subject="${escapeHtml(act.subject || '')}"
              data-desc="${escapeHtml(act.description || '')}"
              data-unit="${escapeHtml(act.unit || '')}"
-           >Müraciət hazırla</button>
+           >${escapeHtml(t('chat.action.create'))}</button>
            <button
              type="button"
              class="btn btn-secondary btn-sm chat-action-cancel"
@@ -1844,6 +1849,20 @@ function initFooterYear() {
   updateFooterCopy();
 }
 
+/** Tez-tez verilən suallar: eyni anda yalnız bir sual açıq qalır */
+function initFaqAccordion() {
+  const list = $('#home-faq');
+  if (!list || list.dataset.faqBound === '1') return;
+  list.dataset.faqBound = '1';
+  list.addEventListener('toggle', (e) => {
+    const item = e.target;
+    if (!item || item.tagName !== 'DETAILS' || !item.open) return;
+    list.querySelectorAll('details[open]').forEach((other) => {
+      if (other !== item) other.open = false;
+    });
+  }, true);
+}
+
 function init() {
   initTheme();
   initLang();
@@ -1858,6 +1877,7 @@ function init() {
   initCopyButtons();
   initAttachmentLinks();
   initFooterYear();
+  initFaqAccordion();
 
   window.addEventListener('popstate', renderRoute);
   document.addEventListener('click', handleInternalLinkClick);

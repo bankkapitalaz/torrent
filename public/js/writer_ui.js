@@ -395,7 +395,6 @@ async function execute() {
       text,
       targetLang: state.lang,
       instruction: state.instruction,
-      apiKey: cfg.apiKey,
       model: cfg.model,
       timeoutMs: cfg.timeoutMs || 30000
     });

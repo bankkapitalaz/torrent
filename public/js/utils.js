@@ -311,9 +311,12 @@ export function filterAppeals(appeals, filters = {}) {
   const q = normalizeText(filters.query || '').trim();
   const fromTs = filters.from ? Date.parse(`${filters.from}T00:00:00`) : null;
   const toTs = filters.to ? Date.parse(`${filters.to}T23:59:59.999`) : null;
+  const sinceTs = filters.sinceIso ? Date.parse(filters.sinceIso) : null;
 
   return list.filter((a) => {
-    if (filters.status && filters.status !== 'all' && (a.status || 'new') !== filters.status) return false;
+    if (filters.status === 'in_progress') {
+      if (!['in_review', 'forwarded'].includes(a.status || 'new')) return false;
+    } else if (filters.status && filters.status !== 'all' && (a.status || 'new') !== filters.status) return false;
     if (filters.category && filters.category !== 'all' && a.category !== filters.category) return false;
     if (filters.priority && filters.priority !== 'all' && (a.priority || 'normal') !== filters.priority) return false;
     if (filters.faculty && filters.faculty !== 'all' && (a.faculty || '') !== filters.faculty) return false;
@@ -345,6 +348,7 @@ export function filterAppeals(appeals, filters = {}) {
     }
 
     const created = Date.parse(a.created_at);
+    if (sinceTs !== null && !Number.isNaN(created) && created < sinceTs) return false;
     if (fromTs !== null && !Number.isNaN(created) && created < fromTs) return false;
     if (toTs !== null && !Number.isNaN(created) && created > toTs) return false;
 

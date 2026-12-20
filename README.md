@@ -21,6 +21,20 @@ Statik sayt **Supabase** ilə tam inteqrasiya olunub (publishable açar, supabas
 - **Admin filtrləri** — prioritet və son tarix üzrə filtr/sıralama, son tarixin redaktəsi
 - **Cavabı e-poçtla göndərmə** — admin paneldən (SMTP tənzimlənibsə)
 
+## v3.5.0 — Hard-refresh 404, AI key server-side, admin drilldown, performans (2026-12-20)
+
+- **Hard refresh 404 düzəldildi**: `render.yaml` SPA fallback `/**` → `/*` (Render sintaksisi), `public/apply|track|account/index.html`, `public/404.html`, `public/_redirects`, `public/.nojekyll` (`scripts/sync-spa.mjs` build zamanı yaradılır). İstənilən dərin URL refresh-də 200 qaytarır.
+- **AI API açarı saytdan tam çıxarıldı**: `settings/app.json`-dan `gemini_api_key` silindi; `public/js/ai_writer.js` → `callAiGateway()` (server tərəfli Cloudflare Worker proxy `https://bdu-ai-proxy.kmmmdova06.workers.dev`); admin paneldəki açar sahəsi və "açar yoxdur" banneri çıxarıldı; açar yalnız server mühitində (`GEMINI_API_KEY` / Worker secret).
+- **Prioritet AI tərəfindən avtomatik**: formadaki prioritet seçimi «Prioritet AI tərəfindən müəyyən edilir» qeydi ilə əvəz olundu; göndərilmədə `detectPriority()` ↔ gateway, nəticə `priority` + tarixçə qeydi ilə admin panelə gedir.
+- **AI kateqoriya təklifi təmizləndi**: dublikatlar `Set` ilə çıxarılır, seçilmiş kateqoriya təklif edilmir, mətn dəyişəndə rədd edilmişlər sıfırlanır, bloklar (`.ai-suggest-box`, `.ai-tpl-box`, `.btn-mini`, `.ai-tpl-chip`) dizayna uyğun CSS aldı.
+- **Admin KPI drilldown**: idarə lövhəsindəki bütün kartlar kliklənəndir (ümumi / yeni / baxılır-yönləndirildi / həll olundu / imtina / anonim / son 30 gün) → Müraciətlər bölməsinə uyğun filtr açılır; status filtrində «Baxılır / yönləndirildi» (`in_progress`) seçimi əlavə olundu.
+- **Dövr filtrləri**: «Son 24 saat» (`sinceIso`) əlavə olundu, 2 ilə qədər aralıq saxlanılır; filtr paneli grid dizaynı + aktiv filtr çipləri (`.filter-chip`, bir kliklə silinir).
+- **Ümumi AI hesabatı filtrləri**: əhatə (bütün / aktiv filtrlər) + dövr (24 saat…2 il) + status + kateqoriya + prioritet + növ + nümunə sayı (25/50/100) + canlı «seçilmiş N müraciət».
+- **Performans**: `public/kb-lite.json` (yalnız 484 aktiv qeyd, 3.6 MB → 362 KB, `scripts/build-kb.mjs`), hero şəkilləri WebP (1100px 164 KB → 84 KB), başlıq loqosu 96px, Qoogle Fonts/Font Awesome `media=print onload` ilə bloklamır, Render `Cache-Control` başlıqları.
+- **Ana səhifə & FAQ**: tez-tez verilən suallarda eyni anda yalnız bir sual açıq qalır (`initFaqAccordion`); səhifə izah mətnləri aydınlaşdırıldı.
+- **Çatbot kartı**: «Müraciət yarat» kartı 4 dildə tərcümə olunur, kateqoriya/bölmə adları `constants.js`-dən götürülür, CSS ilə dizayna uyğunlaşdırıldı.
+- **i18n**: 4 dildə 24 yeni açar (az/en/ru/tr), `admin.load.timeout` xətası aradan qaldırıldı.
+
 ## Saytın əsas imkanları
 
 ### 1. Ana səhifə (`#/`)

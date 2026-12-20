@@ -4,7 +4,7 @@ services:
     name: bdu-muraciet
     runtime: static
     staticPublishPath: ./public
-    buildCommand: node scripts/build-env.mjs
+    buildCommand: node scripts/build-env.mjs && node scripts/sync-spa.mjs
     pullRequestPreviewsEnabled: false
     envVars:
       - key: SUPABASE_URL
@@ -13,12 +13,12 @@ services:
         sync: false
     routes:
       # Təmiz URL-lər (/apply, /track, /account və s.) — SPA fallback.
+      # Render sintaksisində bütün yolları tutan pattern `/*`-dir (`/**` işləmir).
       # Render mövcud faylı olan yolları rewrite etmir: /js/*, /css/*, /img/*,
-      # /kb.json, /admin.html birbaşa öz faylından verilir. Qalan bütün yollar
-      # (o cümlədən /apply/, /track?code=... ) index.html-ə yönləndirilir —
-      # 404 "Not Found" səhifəsi görünmür.
+      # /kb.json, /admin.html, /apply/index.html birbaşa öz faylından verilir.
+      # Qalan bütün yollar index.html-ə yazılır — 404 "Not Found" görünmür.
       - type: rewrite
-        source: /**
+        source: /*
         destination: /index.html
     headers:
       - path: /*
@@ -30,8 +30,28 @@ services:
       - path: /*
         name: Referrer-Policy
         value: strict-origin-when-cross-origin
+      # Statik assetlər üçün keş (sürətli təkrar açılış). Fayl adlarında versiya
+      # olmadığı üçün JS/CSS üçün qısa TTL saxlanılır.
+      - path: /js/*
+        name: Cache-Control
+        value: public, max-age=600, stale-while-revalidate=86400
+      - path: /css/*
+        name: Cache-Control
+        value: public, max-age=600, stale-while-revalidate=86400
+      - path: /vendor/*
+        name: Cache-Control
+        value: public, max-age=86400, stale-while-revalidate=604800
+      - path: /img/*
+        name: Cache-Control
+        value: public, max-age=604800
+      - path: /kb.json
+        name: Cache-Control
+        value: public, max-age=3600
 
-  # AI köməkçi servisi (FastAPI): POST /check-ticket
+  # AI köməkçi servisi (FastAPI):
+  #   POST /check-ticket, POST /send-reply, /ai/* (Gemini proxy)
+  # Gemini API açarı YALNIZ burada — Render → Environment → GEMINI_API_KEY
+  # (frontend-ə, repoya və Supabase settings/app.json-a yazılmır).
   - type: web
     name: bdu-ai-backend
     runtime: python
@@ -42,3 +62,7 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.6
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite

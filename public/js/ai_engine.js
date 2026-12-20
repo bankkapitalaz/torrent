@@ -11,7 +11,9 @@ let KB_CACHE = null;
 
 async function loadKB() {
   if (KB_CACHE) return KB_CACHE;
-  const res = await fetch("/kb.json");
+  // Yüngül baza (yalnız aktiv qeydlər, ~360 KB) — ilk sual daha sürətli cavablanır.
+  let res = await fetch("/kb-lite.json");
+  if (!res.ok) res = await fetch("/kb.json");
   KB_CACHE = await res.json();
   return KB_CACHE;
 }
