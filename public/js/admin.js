@@ -1459,14 +1459,14 @@ function buildAiStatsText() {
     .map((st) => `- ${getStatusLabel(st)}: ${stats.byStatus[st] || 0}`)
     .join('\n');
   return [
-    `Ümumi müraciət: ${stats.total}`,
-    `Anonim: ${stats.anonymous}, adlı: ${stats.named}`,
-    `Son 7 gün: ${stats.last7}, son 30 gün: ${stats.last30}`,
-    `Həll olunma faizi: ${stats.resolvedRate}%`,
-    `Orta cavab müddəti (saat): ${stats.avgResponseHours === null ? '—' : stats.avgResponseHours}`,
-    'Statuslar üzrə:',
+    t('admin.ai.stats.total', { n: stats.total }),
+    t('admin.ai.stats.anonymous', { a: stats.anonymous, n: stats.named }),
+    t('admin.ai.stats.last7', { a: stats.last7, b: stats.last30 }),
+    t('admin.ai.stats.resolvedRate', { p: stats.resolvedRate }),
+    t('admin.ai.stats.avg', { v: stats.avgResponseHours === null ? '—' : stats.avgResponseHours }),
+    t('admin.ai.stats.byStatus'),
     statusLines,
-    'Kateqoriyalar üzrə:',
+    t('admin.ai.stats.byCategory'),
     catLines || '- —'
   ].join('\n');
 }

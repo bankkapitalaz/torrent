@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
   buildWriterPrompt, diffWords, countWords, cleanAiOutput, parseJsonLoose,
   extractGeminiText, normalizeAnalysis, normalizeReport, buildAppealsDatasetText,
-  normalizeModelName, geminiModelCandidates, findLanguage, WRITER_ACTIONS, AiError
+  normalizeModelName, geminiModelCandidates, findLanguage, WRITER_ACTIONS, AiError,
+  detectTextLang, normalizeLangCode, languageDirective
 } from '../../public/js/ai_writer.js';
 
 test('WRITER_ACTIONS: 7 əməliyyat', () => {
@@ -76,4 +77,19 @@ test('model adı normallaşdırılır və ehtiyat modellər əlavə olunur', () 
   const list = geminiModelCandidates('');
   assert.equal(list[0], 'gemini-3.5-flash-lite');
   assert.ok(list.length >= 2);
+});
+
+test('detectTextLang: az/en/ru/tr mətnlərini ayırd edir', () => {
+  assert.equal(detectTextLang('Tələbələrin müraciətləri əsasən akademik sənədlərə aiddir və təhsil prosesi ilə bağlıdır'), 'az');
+  assert.equal(detectTextLang('The student appeals portal contains 25 submissions and the university should review them'), 'en');
+  assert.equal(detectTextLang('В данном отчёте представлены обращения студентов по академическим вопросам'), 'ru');
+  assert.equal(detectTextLang('Öğrencilerden gelen başvurular akademik belgeler ve sınav sonuçları ile ilgilidir'), 'tr');
+  assert.equal(detectTextLang('BDU-2026-ABC123'), 'unknown');
+});
+
+test('languageDirective / normalizeLangCode: etibarsız dil az-a düşür', () => {
+  assert.equal(normalizeLangCode('TR'), 'tr');
+  assert.equal(normalizeLangCode('xx'), 'az');
+  assert.ok(languageDirective('tr').includes('Turkish'));
+  assert.ok(/ONLY/i.test(languageDirective('ru')));
 });
