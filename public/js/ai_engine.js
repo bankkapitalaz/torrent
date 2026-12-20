@@ -237,7 +237,8 @@ window.BDU_AI_CHECK = async function (rawText, existingTickets = []) {
             answer: piiWarning + "Mən yalnız Bakı Dövlət Universiteti (tədris, sənəd, texniki dəstək və tələbə müraciətləri) ilə bağlı suallara cavab verirəm. Kənar mövzular üzrə kömək edə bilmirəm.",
             source_title: null,
             source_url: null,
-            category: "Digər"
+            category: "Digər",
+            action: null
           });
 
   // 6. Duplikat yoxlaması (brauzerdə, köhnə müraciətlərlə müqayisə)

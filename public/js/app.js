@@ -1669,14 +1669,15 @@ function addChatMessage(role, text, sources = [], meta = {}) {
   const el = document.createElement('article');
   el.className = `chat-msg chat-msg-${role}`;
 
-  const srcHtml = sources?.length
-    ? `<div class="chat-sources">
-         <span class="chat-sources-title"><i class="fa-solid fa-bookmark" aria-hidden="true"></i> ${escapeHtml(t('chat.source'))}</span>
-         <ul>${sources.map((s) => `<li>${s.url
-           ? `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.title || s.source || t('chat.source'))}</a>`
-           : escapeHtml(s.title || s.source || t('chat.source'))}</li>`).join('')}</ul>
-       </div>`
-    : '';
+ const isOutOfScope = role === 'bot'
+  && /kənar mövzular|yalnız bakı dövlət universiteti.*ilə bağlı suallara cavab verirəm/i.test(String(text || ''));
+const safeSources = isOutOfScope ? [] : (sources || []);
+const srcHtml = safeSources.length
+  ? `<div class="chat-sources">
+       <span class="chat-sources-title"><i class="fa-solid fa-bookmark" aria-hidden="true"></i> ${escapeHtml(t('chat.source'))}</span>
+       <ul>${safeSources.map((s) => `<li>${s.url ? `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.title || s.source || s.url)}</a>` : escapeHtml(s.title || s.source || t('chat.source'))}</li>`).join('')}</ul>
+     </div>`
+  : '';
   const errHtml = meta.error
     ? `<p class="chat-error"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${escapeHtml(meta.error)}</p>`
     : '';
