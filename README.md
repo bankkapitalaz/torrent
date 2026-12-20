@@ -1,5 +1,14 @@
 # BDU Müraciət Sistemi
 
+## v3.5.2 — AI hesabat dili fix, məlumatların təmizlənməsi, reset SQL (2026-12-20)
+
+- **AI hesabatı yalnız interfeys dilində**: `public/js/ai_writer.js`-də `languageDirective()`, `normalizeLangCode()`, `detectTextLang()` əlavə olundu. Admin AI hesabatı (`generateAppealsReport`), fərdi təhlil (`analyzeAppeal`) və sual-cavab (`answerAppealsQuestion`) indi: (1) sistem təlimatında məcburi dil qaydası alır, (2) nəticə hədəf dildən fərqli dildədirsə (`detectTextLang`), Gemini ilə avtomatik tərcümə edilib düzəldilir (qarışıq dil aradan qaldırılır).
+- **AI statistikası lokalizə olundu**: `admin.js` → `buildAiStatsText()` artıq `admin.ai.stats.*` açarları ilə 4 dildə yazılır (əvvəl sabit azərbaycanca idi).
+- **Yeni i18n açarları** (az/en/ru/tr): `admin.ai.stats.total|anonymous|last7|resolvedRate|avg|byStatus|byCategory` (7 açar × 4 dil).
+- **`supabase/reset_data.sql`**: bütün istifadəçi məlumatlarını silən tək-tranzaksiyalı, idempotent SQL — `public.user_appeals`, `public.profiles`, Storage `appeals/*`, `attachments/*`, `_access/*`; `settings/app.json` qorunur; `auth.users` üçün şərhli (istəyə bağlı) `delete` sətri var. Cədvəl yoxdursa xəta vermir.
+- **Storage təmizləndi**: Supabase `bdu-muraciet` bucket-indən bütün müraciət JSON-ları və əlavələr silindi (16 müraciət + 1 əlavə); `settings/app.json` saxlanıldı.
+- **Testlər**: `tests/unit/ai_writer.test.mjs`-ə 2 test (dil aşkarlanması və `languageDirective`) — 30/30 pass.
+
 > **v3.2.0** — Təmiz URL-lər (History API, `#` yoxdur: `/apply`, `/track`, `/account`), PIN izləməsi çıxarıldı (yalnız kod + e-poçt), admin paneldən «Ayarlar» bölməsi silindi, admin üçün 2 ilə qədər tarix/dövr filtri, anonim siyasəti (bəzi kateqoriyalarda yalnız adlı müraciət), cüt-siçrayışlı seqmentli dil seçicisi, düzəldilmiş addım göstəricisi (stepper), admin-də sürətli keş yüklənməsi və mailto ilə e-poçt göndərmə, `t is not a function` xətası düzəldildi.
 
 Bakı Dövlət Universiteti üzrə **tələbə müraciətlərinin onlayn göndərilməsi, yönləndirilməsi və izlənməsi** platforması.
