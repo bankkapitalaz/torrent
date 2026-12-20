@@ -1741,7 +1741,7 @@ const qLower = (state.chat.messages.filter(m => m.role === 'user').slice(-1)[0]?
     ${dupHtml}
     ${badgeHtml}
     ${srcHtml}
-  `;
+    ${actionHtml}`;
   box.appendChild(el);
   scrollChatToBottom();
   return el;
