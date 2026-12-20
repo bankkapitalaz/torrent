@@ -1,7 +1,7 @@
 /**
  * BDU Müraciət Sistemi — mühit dəyişənləri (runtime konfiqurasiya)
  * ------------------------------------------------------------------
- * AVTOMATİK YARADILIB: scripts/build-env.mjs (2026-12-20T09:08:35.326Z)
+ * AVTOMATİK YARADILIB: scripts/build-env.mjs (2026-12-20T09:54:37.855Z)
  * Mənbə: Render → Environment → Environment Variables
  *   SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY
  *

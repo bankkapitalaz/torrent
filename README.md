@@ -1,5 +1,13 @@
 # BDU Müraciət Sistemi
 
+## v3.5.3 — Hesabat üçün ayrılmış AI açarı, sürətli AI, təmiz AI redaktəsi, AI ayarları silindi (2026-12-20)
+
+- **AI hesabatı üçün AYRI API açarı**: Supabase `settings/app.json` faylına `gemini_report_api_key` əlavə olundu (yeni açar). Bu açar **YALNIZ** ümumi AI hesabatında (`admin.js` → `runAiReport()` → `generateAppealsReport`) istifadə olunur; başqa heç bir AI çağırışında (çatbot, sual-cavab, təhlil, yazı köməkçisi, prioritet) işlədilmir. `store.js` → `resolveGeminiConfig()` artıq `{ apiKey, reportApiKey, model }` qaytarır; `reportApiKey` heç vaxt localStorage keşinə və interfeysə çıxmır.
+- **Admin paneldən «AI ayarları» bölməsi silindi**: `public/admin.html`-dəki `#admin-ai-settings` kartı (model sahəsi, saxla/yoxla düymələri) və `#ai-nokey-banner` xəbərdarlığı, həmçinin `admin.js`-dəki `saveAiConfig()`, `testAiConfig()`, `#ai-cfg-*` hadisə dinləyiciləri və `saveSettings`/`testGeminiConnection`/`buildAppealsDatasetText`/`AiError` idxalları təmizləndi.
+- **AI sürəti**: `ai_writer.js` → `callGemini()` `thinkingConfig: { thinkingLevel: 'low' }` ilə çağırır (QA, hesabat, təhlil, prioritet, yazı köməkçisi) — model dəstəkləməzsə (HTTP 400) və ya boş nəticə qaytararsa, həmin model düşünmə parametri olmadan avtomatik təkrarlanır. Ehtiyat model siyahısına `gemini-3.1-flash-lite` əlavə edildi, `MODEL`/`SERVER` (5xx) xətalarında növbəti model sınanır. Sual-cavab/hesabat dataseti `descMax: 220` ilə yığcamlaşdırıldı, QA cavab limiti 1536 token.
+- **AI redaktəsi (yazı köməkçisi)**: sistem təlimatı sərtləşdirildi (salamlama, izah, özündən cavab yox) və yeni `cleanWriterOutput()` funksiyası modelin əlavə etdiyi başlıq/izah/dırnaq/markdown qalıqlarını təmizləyir — yalnız redaktə olunmuş mətn qalır.
+- **Testlər**: `node --test tests/unit/*.test.mjs` — 30/30 pass.
+
 ## v3.5.2 — AI hesabat dili fix, məlumatların təmizlənməsi, reset SQL (2026-12-20)
 
 - **AI hesabatı yalnız interfeys dilində**: `public/js/ai_writer.js`-də `languageDirective()`, `normalizeLangCode()`, `detectTextLang()` əlavə olundu. Admin AI hesabatı (`generateAppealsReport`), fərdi təhlil (`analyzeAppeal`) və sual-cavab (`answerAppealsQuestion`) indi: (1) sistem təlimatında məcburi dil qaydası alır, (2) nəticə hədəf dildən fərqli dildədirsə (`detectTextLang`), Gemini ilə avtomatik tərcümə edilib düzəldilir (qarışıq dil aradan qaldırılır).

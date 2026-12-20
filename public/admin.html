@@ -255,10 +255,6 @@
         <section data-admin-view="ai" aria-label="AI köməkçi" hidden>
           <p class="muted" data-i18n="admin.ai.sub">Müraciətləri süni intellekt ilə təhlil edin: ümumi hesabat, sual-cavab və fərdi müraciət analizi.</p>
 
-          <div class="notice notice-warning" id="ai-nokey-banner" hidden>
-            <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-            <p data-i18n="admin.ai.noKey">Gemini API açarı təyin olunmayıb. Aşağıdakı «AI ayarları» bölməsindən açarı əlavə edin.</p>
-          </div>
 
           <div class="admin-grid admin-ai-grid">
             <section class="card admin-ai-card">
@@ -358,28 +354,6 @@
             </section>
           </div>
 
-          <section class="card admin-ai-card admin-ai-settings" id="admin-ai-settings">
-            <h3><i class="fa-solid fa-key" aria-hidden="true"></i> <span data-i18n="admin.ai.cfg.title">AI ayarları (Gemini)</span></h3>
-            <p class="muted small" data-i18n="admin.ai.cfg.desc">Açar Supabase settings/app.json faylında saxlanılır və bütün cihazlarda istifadə olunur.</p>
-            <form id="ai-cfg-form" novalidate autocomplete="off">
-              <p class="hint" data-i18n="admin.ai.cfg.keyServer">API açarı saytda saxlanılmır və brauzerə göndərilmir — o, yalnız server tərəfə (Render mühit dəyişəni GEMINI_API_KEY) verilir.</p>
-              <div class="field">
-                <label for="ai-cfg-model" data-i18n="admin.ai.cfg.model">Model</label>
-                <input type="text" id="ai-cfg-model" placeholder="gemini-3.5-flash-lite" spellcheck="false">
-              </div>
-              <div class="admin-ai-cfg-actions">
-                <button type="submit" class="btn btn-primary" id="ai-cfg-save">
-                  <span class="btn-label"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> <span data-i18n="admin.ai.cfg.save">Yadda saxla</span></span>
-                  <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> <span data-i18n="common.loading">Yüklənir…</span></span>
-                </button>
-                <button type="button" class="btn btn-outline" id="ai-cfg-test">
-                  <span class="btn-label"><i class="fa-solid fa-plug-circle-check" aria-hidden="true"></i> <span data-i18n="admin.ai.cfg.test">Bağlantını yoxla</span></span>
-                  <span class="btn-spinner" hidden><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> <span data-i18n="admin.ai.cfg.testing">Yoxlanılır…</span></span>
-                </button>
-              </div>
-              <p class="admin-ai-cfg-status" id="ai-cfg-status" role="status" aria-live="polite"></p>
-            </form>
-          </section>
         </section>
 
       </div>

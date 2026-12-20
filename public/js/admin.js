@@ -23,11 +23,10 @@ import {
 import {
   getAllAppeals, getAppeal, saveAppeal, updateAppealStatus, appendToAppeal,
   deleteAppeal, listAttachments, getAttachmentUrl,
-  getSettings, saveSettings, getGeminiConfig, resolveGeminiConfig
+  getSettings, getGeminiConfig, resolveGeminiConfig
 } from './store.js';
 import {
-  analyzeAppeal, generateAppealsReport, answerAppealsQuestion, testGeminiConnection,
-  buildAppealsDatasetText, AiError
+  analyzeAppeal, generateAppealsReport, answerAppealsQuestion
 } from './ai_writer.js';
 import { initAiWriter } from './writer_ui.js';
 import { $, $$, showToast, setLoading, openModal, closeModal } from './ui.js';
@@ -71,6 +70,7 @@ const state = {
   storageBlocked: false,
   ai: {
     apiKey: '',
+    reportApiKey: '',
     model: '',
     report: null,
     reportBusy: false,
@@ -1473,8 +1473,10 @@ function buildAiStatsText() {
 
 /**
  * Gemini konfiqurasiyasını Supabase parametrlərindən oxuyur.
- * API açarı Supabase `settings/app.json` faylından oxunur, yalnız yaddaşda
+ * API açarları Supabase `settings/app.json` faylından oxunur, yalnız yaddaşda
  * saxlanılır — interfeysdə (heç bir sahədə) göstərilmir.
+ *   • apiKey       — ümumi AI çağırışları (sual-cavab, təhlil, yazı köməkçisi)
+ *   • reportApiKey — YALNIZ ümumi AI hesabatı üçün
  */
 async function loadAiSettings() {
   let cfg;
@@ -1485,29 +1487,32 @@ async function loadAiSettings() {
     cfg = resolveGeminiConfig(null);
   }
   state.ai.apiKey = cfg.apiKey || '';
+  state.ai.reportApiKey = cfg.reportApiKey || '';
   state.ai.model = cfg.model || '';
   state.ai.loaded = true;
-  const modelInput = $('#ai-cfg-model');
-  if (modelInput) modelInput.value = state.ai.model;
-  const banner = $('#ai-nokey-banner');
-  if (banner) banner.hidden = true;
 }
 
 /**
- * AI çağırışından əvvəl açarın yaddaşda olduğundan əmin olur.
+ * AI çağırışından əvvəl açarların yaddaşda olduğundan əmin olur.
  * Yaddaş boşdursa (məs. parametrlər sonradan oxunubsa) Supabase-dən yenidən oxunur.
  */
 async function ensureAiConfig() {
-  if (!state.ai.apiKey || !state.ai.model) {
+  if (!state.ai.apiKey || !state.ai.model || !state.ai.reportApiKey) {
     try {
       const cfg = await getGeminiConfig({ force: true });
       if (cfg.apiKey) state.ai.apiKey = cfg.apiKey;
+      if (cfg.reportApiKey) state.ai.reportApiKey = cfg.reportApiKey;
       if (cfg.model) state.ai.model = cfg.model;
     } catch {
       /* konfiqurasiya oxunmadısa mövcud dəyərlərlə davam edilir */
     }
   }
   return state.ai.apiKey;
+}
+
+/** Yalnız hesabat üçün nəzərdə tutulmuş açarı qaytarır (yoxdursa ümumi açar). */
+function reportApiKey() {
+  return state.ai.reportApiKey || state.ai.apiKey;
 }
 
 function renderAiReport() {
@@ -1575,8 +1580,6 @@ function fillAiReportSelects() {
 
 function renderAiView() {
   fillAiReportSelects();
-  const banner = $('#ai-nokey-banner');
-  if (banner) banner.hidden = true;
   const scopeSel = $('#ai-report-scope');
   if (scopeSel) {
     const filteredOpt = scopeSel.querySelector('option[value="filtered"]');
@@ -1612,7 +1615,7 @@ async function runAiReport() {
   try {
     await ensureAiConfig();
     const res = await generateAppealsReport(sample, {
-      apiKey: state.ai.apiKey,
+      apiKey: reportApiKey(),
       model: state.ai.model,
       lang: getLang(),
       totalCount
@@ -1675,43 +1678,6 @@ async function runAiQa(question) {
   }
 }
 
-async function saveAiConfig(e) {
-  e?.preventDefault?.();
-  const btn = $('#ai-cfg-save');
-  const status = $('#ai-cfg-status');
-  const model = ($('#ai-cfg-model')?.value || '').trim();
-  setLoading(btn, true);
-  try {
-    await saveSettings({ gemini_model: model });
-    state.ai.model = model || CONFIG.gemini.model;
-    if (status) status.textContent = t('admin.ai.cfg.saved');
-    showToast(t('admin.ai.cfg.saved'), 'success');
-    renderAiView();
-  } catch (err) {
-    if (status) status.textContent = t('admin.ai.cfg.testFail', { msg: err?.message || '' });
-    showToast(err?.message || t('admin.ai.detail.error'), 'error');
-  } finally {
-    setLoading(btn, false);
-  }
-}
-
-async function testAiConfig() {
-  const btn = $('#ai-cfg-test');
-  const status = $('#ai-cfg-status');
-  const model = ($('#ai-cfg-model')?.value || '').trim();
-  setLoading(btn, true);
-  if (status) status.textContent = t('admin.ai.cfg.testing');
-  try {
-    await ensureAiConfig();
-    const res = await testGeminiConnection({ model, apiKey: state.ai.apiKey });
-    if (status) status.textContent = t('admin.ai.cfg.testOk', { model: res.model, ms: res.ms });
-  } catch (err) {
-    if (status) status.textContent = t('admin.ai.cfg.testFail', { msg: aiErrorText(err) });
-  } finally {
-    setLoading(btn, false);
-  }
-}
-
 let aiPanelReady = false;
 
 function initAiPanel() {
@@ -1747,9 +1713,6 @@ function initAiPanel() {
     if (errBox) { errBox.hidden = true; errBox.textContent = ''; }
     renderAiQa();
   });
-
-  $('#ai-cfg-form')?.addEventListener('submit', saveAiConfig);
-  $('#ai-cfg-test')?.addEventListener('click', testAiConfig);
 }
 
 /* ---------- Detal modalı: fərdi müraciətin AI təhlili ---------- */

@@ -395,14 +395,19 @@ export async function getAttachmentUrl(path, expiresIn = 300) {
 const DEFAULT_SETTINGS = { ai_backend_url: '', gemini_model: '' };
 
 /**
- * Gemini API açarı YALNIZ yaddaşda saxlanılır (modul dəyişəni).
+ * Gemini API açarları YALNIZ yaddaşda saxlanılır (modul dəyişənləri).
  * Supabase `settings/app.json` faylından oxunur, lakin:
  *   • interfeysdə (admin panel daxil) HEÇ BİR YERDƏ göstərilmir,
  *   • localStorage keşinə yazılmır (oradan oxunmur),
  *   • `getSettings()` nəticəsində qaytarılmır.
- * Yalnız `resolveGeminiConfig()` → `apiKey` kimi AI çağırışlarına ötürülür.
+ *
+ *   gemini_api_key        — ümumi AI çağırışları (çatbot sual-cavabı, yazı köməkçisi, təhlil)
+ *   gemini_report_api_key — YALNIZ ümumi AI hesabatı (`generateAppealsReport`) üçün
+ *
+ * Yalnız `resolveGeminiConfig()` → `apiKey` / `reportApiKey` kimi AI çağırışlarına ötürülür.
  */
 let geminiKeyMemory = '';
+let geminiReportKeyMemory = '';
 
 function readCachedSettings() {
   try {
@@ -420,6 +425,7 @@ function writeCachedSettings(settings) {
   try {
     const clean = { ...settings };
     delete clean.gemini_api_key; // açar brauzer yaddaşına (localStorage) HEÇ VAXT yazılmır
+    delete clean.gemini_report_api_key; // hesabat açarı da keşə yazılmır
     localStorage.setItem(CONFIG.storageKeys.settingsCache, JSON.stringify(clean));
   } catch {
     /* brauzer yaddaşı əlçatan deyilsə keç */
@@ -442,9 +448,12 @@ export async function getSettings({ force = false } = {}) {
     if (parsed && typeof parsed === 'object') {
       const key = String(parsed.gemini_api_key || '').trim();
       if (key) geminiKeyMemory = key;
+      const reportKey = String(parsed.gemini_report_api_key || '').trim();
+      if (reportKey) geminiReportKeyMemory = reportKey;
       const settings = { ...DEFAULT_SETTINGS, ...parsed };
-      // API açarı heç bir çağırana / keşə qaytarılmır — yalnız yaddaşda qalır
+      // API açarları heç bir çağırana / keşə qaytarılmır — yalnız yaddaşda qalır
       delete settings.gemini_api_key;
+      delete settings.gemini_report_api_key;
       writeCachedSettings(settings);
       return settings;
     }
@@ -455,16 +464,18 @@ export async function getSettings({ force = false } = {}) {
   return { ...DEFAULT_SETTINGS, ...(cached || {}) };
 }
 
-/** Parametrləri Supabase-ə yazır (mövcud Gemini açarı itmədən qorunur). */
+/** Parametrləri Supabase-ə yazır (mövcud Gemini açarları itmədən qorunur). */
 export async function saveSettings(patch) {
   const current = await getSettings({ force: true });
   const next = { ...current, ...patch, updated_at: new Date().toISOString() };
-  // Açar fayldan silinməsin — yaddaşdakı açar yerinə yazılır
+  // Açarlar fayldan silinməsin — yaddaşdakı açarlar yerinə yazılır
   if (geminiKeyMemory) next.gemini_api_key = geminiKeyMemory;
+  if (geminiReportKeyMemory) next.gemini_report_api_key = geminiReportKeyMemory;
   await uploadObject(CONFIG.supabase.settingsPath, JSON.stringify(next), 'application/json');
   writeCachedSettings(next);
   const out = { ...next };
   delete out.gemini_api_key;
+  delete out.gemini_report_api_key;
   return out;
 }
 
@@ -487,15 +498,18 @@ export function resolveAiBaseUrl(settings) {
 /**
  * Gemini konfiqurasiyasını qaytarır.
  * Model: Supabase `settings/app.json` (`gemini_model`) → config.
- * Açar: Supabase `settings/app.json` (`gemini_api_key`), yalnız yaddaşda —
- * interfeysdə göstərilmir, localStorage-a yazılmır.
- * @returns {{ apiKey: string, model: string, timeoutMs: number }}
+ * Açarlar: Supabase `settings/app.json` (`gemini_api_key`, `gemini_report_api_key`),
+ * yalnız yaddaşda — interfeysdə göstərilmir, localStorage-a yazılmır.
+ *   • apiKey        — bütün AI çağırışları üçün
+ *   • reportApiKey  — YALNIZ ümumi AI hesabatı üçün (başqa yerdə istifadə olunmur)
+ * @returns {{ apiKey: string, reportApiKey: string, model: string, timeoutMs: number }}
  */
 export function resolveGeminiConfig(settings) {
   const s = settings && typeof settings === 'object' ? settings : {};
   const apiKey = String(geminiKeyMemory || '').trim();
+  const reportApiKey = String(geminiReportKeyMemory || '').trim();
   const model = String(s.gemini_model || CONFIG.gemini.model || '').trim();
-  return { apiKey, model, timeoutMs: CONFIG.gemini.timeoutMs || 30000 };
+  return { apiKey, reportApiKey, model, timeoutMs: CONFIG.gemini.timeoutMs || 30000 };
 }
 
 /** Parametrləri oxuyub Gemini konfiqurasiyasını qaytarır. */
