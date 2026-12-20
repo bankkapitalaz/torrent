@@ -214,7 +214,9 @@ function doLogout() {
   state.authed = false;
   state.appeals = [];
   state.detail = null;
+  state.detailCode = null;
   closeModal('detail-modal');
+  writeAdminHash('dashboard', '', { replace: true });
   showLogin();
 }
 
@@ -345,20 +347,72 @@ function viewTitle(view) {
   }[view] || t('admin.dashboard.title');
 }
 
-function setView(view) {
-  state.view = view;
+/* --- URL marşrutlaşdırması (hash) — hər bölmənin öz ünvanı var ---
+ *   #/dashboard · #/appeals · #/ai · #/appeals/<müraciət kodu>
+ * Brauzerin «geri» / «irəli» düymələri bölmələr arasında işləyir.
+ */
+const ADMIN_VIEWS = ['dashboard', 'appeals', 'ai'];
+
+function parseAdminHash() {
+  const raw = String(window.location.hash || '').replace(/^#\/?/, '');
+  const parts = raw.split('/').filter(Boolean).map((part) => {
+    try { return decodeURIComponent(part); } catch { return part; }
+  });
+  const view = ADMIN_VIEWS.includes(parts[0]) ? parts[0] : 'dashboard';
+  const code = view === 'appeals' && parts[1] ? parts.slice(1).join('/') : '';
+  return { view, code };
+}
+
+function writeAdminHash(view, code = '', { replace = false } = {}) {
+  const target = `#/${view}${code ? `/${encodeURIComponent(code)}` : ''}`;
+  if (window.location.hash === target) return;
+  try {
+    if (replace) window.history.replaceState(null, '', target);
+    else window.location.hash = target;
+  } catch {
+    /* hash dəyişməsi mümkün olmadıqda keç */
+  }
+}
+
+function setView(view, { syncHash = true, replace = false } = {}) {
+  const next = ADMIN_VIEWS.includes(view) ? view : 'dashboard';
+  state.view = next;
   $$('.admin-nav button').forEach((btn) => {
-    const active = btn.dataset.adminNav === view;
+    const active = btn.dataset.adminNav === next;
     btn.classList.toggle('active', active);
     if (active) btn.setAttribute('aria-current', 'page');
     else btn.removeAttribute('aria-current');
   });
   $$('[data-admin-view]').forEach((sec) => {
-    sec.hidden = sec.dataset.adminView !== view;
+    sec.hidden = sec.dataset.adminView !== next;
   });
   const title = $('#admin-view-title');
-  if (title) title.textContent = viewTitle(view);
+  if (title) title.textContent = viewTitle(next);
   renderCurrentView();
+  if (syncHash) writeAdminHash(next, '', { replace });
+}
+
+/** Brauzerin geri/irəli düymələri və ya əl ilə dəyişdirilmiş URL */
+function handleAdminHashChange() {
+  if (!state.authed) return;
+  const { view, code } = parseAdminHash();
+  const modal = $('#detail-modal');
+  const modalOpen = Boolean(modal && !modal.hidden);
+  if (view !== state.view) setView(view, { syncHash: false });
+  if (view === 'appeals' && code) {
+    if (!modalOpen || state.detailCode !== code) openAppealDetail(code, { syncHash: false });
+  } else if (modalOpen) {
+    closeModal('detail-modal');
+    state.detail = null;
+    state.detailCode = null;
+  }
+}
+
+/** Detal modalını bağlayır və ünvanı bölmənin öz hash-inə qaytarır */
+function closeDetailModal({ syncHash = true } = {}) {
+  closeModal('detail-modal');
+  state.detailCode = null;
+  if (syncHash) writeAdminHash(state.view, '', { replace: true });
 }
 
 function renderCurrentView() {
@@ -940,7 +994,7 @@ function exportCsv(list, baseName) {
 /* Müraciət detalları modalı                                           */
 /* ------------------------------------------------------------------ */
 
-function openAppealDetail(code) {
+function openAppealDetail(code, { syncHash = true } = {}) {
   state.detailCode = code;
   state.detail = null;
   state.detailAttachments = [];
@@ -966,6 +1020,7 @@ function openAppealDetail(code) {
   const badge = $('#detail-status-badge');
   if (badge) { badge.textContent = '—'; badge.className = 'badge status-neutral'; }
   openModal('detail-modal');
+  if (syncHash) writeAdminHash('appeals', code);
   loadAppealDetail(code);
 }
 
@@ -974,7 +1029,7 @@ async function loadAppealDetail(code) {
     const appeal = await getAppeal(code);
     if (!appeal) {
       showToast(t('admin.detail.notFound'), 'error');
-      closeModal('detail-modal');
+      closeDetailModal();
       return;
     }
     state.detail = appeal;
@@ -988,7 +1043,7 @@ async function loadAppealDetail(code) {
     $('#detail-content').hidden = false;
   } catch (err) {
     showToast(err?.message || t('admin.detail.loadError'), 'error');
-    closeModal('detail-modal');
+    closeDetailModal();
   }
 }
 
@@ -1113,10 +1168,10 @@ function initDetailModal() {
   if (!modal) return;
 
   modal.addEventListener('click', (e) => {
-    if (e.target.closest('[data-close-detail]')) closeModal('detail-modal');
+    if (e.target.closest('[data-close-detail]')) closeDetailModal();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !modal.hidden) closeModal('detail-modal');
+    if (e.key === 'Escape' && !modal.hidden) closeDetailModal();
   });
 
   // AI təhlili: düymə və nəticə blokundakı əməliyyatlar
@@ -1267,7 +1322,7 @@ function initDetailModal() {
       state.appeals = state.appeals.filter((x) => x.code !== a.code);
       writeCache(state.appeals);
       state.detail = null;
-      closeModal('detail-modal');
+      closeDetailModal();
       renderCurrentView();
       showToast(t('admin.detail.deleted'), 'success');
     } catch (err) {
@@ -1416,7 +1471,11 @@ function buildAiStatsText() {
   ].join('\n');
 }
 
-/** Gemini konfiqurasiyasını Supabase parametrlərindən oxuyur */
+/**
+ * Gemini konfiqurasiyasını Supabase parametrlərindən oxuyur.
+ * API açarı Supabase `settings/app.json` faylından oxunur, yalnız yaddaşda
+ * saxlanılır — interfeysdə (heç bir sahədə) göstərilmir.
+ */
 async function loadAiSettings() {
   let cfg;
   try {
@@ -1425,13 +1484,30 @@ async function loadAiSettings() {
   } catch {
     cfg = resolveGeminiConfig(null);
   }
-  state.ai.apiKey = '';
+  state.ai.apiKey = cfg.apiKey || '';
   state.ai.model = cfg.model || '';
   state.ai.loaded = true;
   const modelInput = $('#ai-cfg-model');
   if (modelInput) modelInput.value = state.ai.model;
   const banner = $('#ai-nokey-banner');
   if (banner) banner.hidden = true;
+}
+
+/**
+ * AI çağırışından əvvəl açarın yaddaşda olduğundan əmin olur.
+ * Yaddaş boşdursa (məs. parametrlər sonradan oxunubsa) Supabase-dən yenidən oxunur.
+ */
+async function ensureAiConfig() {
+  if (!state.ai.apiKey || !state.ai.model) {
+    try {
+      const cfg = await getGeminiConfig({ force: true });
+      if (cfg.apiKey) state.ai.apiKey = cfg.apiKey;
+      if (cfg.model) state.ai.model = cfg.model;
+    } catch {
+      /* konfiqurasiya oxunmadısa mövcud dəyərlərlə davam edilir */
+    }
+  }
+  return state.ai.apiKey;
 }
 
 function renderAiReport() {
@@ -1534,6 +1610,7 @@ async function runAiReport() {
   state.ai.reportBusy = true;
   setLoading(btn, true);
   try {
+    await ensureAiConfig();
     const res = await generateAppealsReport(sample, {
       apiKey: state.ai.apiKey,
       model: state.ai.model,
@@ -1576,6 +1653,7 @@ async function runAiQa(question) {
   state.ai.qaBusy = true;
   setLoading(btn, true);
   try {
+    await ensureAiConfig();
     const res = await answerAppealsQuestion({
       question: q,
       appeals: aiAppealSample(state.appeals),
@@ -1624,7 +1702,8 @@ async function testAiConfig() {
   setLoading(btn, true);
   if (status) status.textContent = t('admin.ai.cfg.testing');
   try {
-    const res = await testGeminiConnection({ model });
+    await ensureAiConfig();
+    const res = await testGeminiConnection({ model, apiKey: state.ai.apiKey });
     if (status) status.textContent = t('admin.ai.cfg.testOk', { model: res.model, ms: res.ms });
   } catch (err) {
     if (status) status.textContent = t('admin.ai.cfg.testFail', { msg: aiErrorText(err) });
@@ -1726,6 +1805,7 @@ async function runDetailAnalysis() {
   state.ai.detailBusy = true;
   setLoading(btn, true);
   try {
+    await ensureAiConfig();
     const res = await analyzeAppeal(appealForAi(a), {
       apiKey: state.ai.apiKey,
       model: state.ai.model,
@@ -1795,7 +1875,11 @@ function initAdminUI() {
   initAiWriter();
   initAiPanel();
 
-  setView('dashboard');
+  const initial = parseAdminHash();
+  setView(initial.view, { syncHash: false });
+  writeAdminHash(initial.view, initial.code || '', { replace: true });
+  window.addEventListener('hashchange', handleAdminHashChange);
+  if (initial.code) openAppealDetail(initial.code, { syncHash: false });
 }
 
 /** Dil dəyişdikdə bütün interfeysi yeniləyir */

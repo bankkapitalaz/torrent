@@ -396,6 +396,7 @@ async function execute() {
       targetLang: state.lang,
       instruction: state.instruction,
       model: cfg.model,
+      apiKey: cfg.apiKey,
       timeoutMs: cfg.timeoutMs || 30000
     });
     // Limit aşılmasa da nəticə sahənin həddinə uyğunlaşdırılır (söz ortasında kəsilmir)

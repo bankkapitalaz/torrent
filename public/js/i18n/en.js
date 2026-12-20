@@ -930,7 +930,7 @@ export const en = {
   'apply.priorityAuto': "Determined by AI",
   'apply.priorityAutoHint': "Priority is determined automatically by artificial intelligence (AI) — the appeal is forwarded to the responsible department with the matching priority.",
   'admin.kpi.open': "Open in appeals",
-  'admin.ai.cfg.keyServer': "The API key is not stored on the site and is never sent to the browser — it lives only on the server (Render environment variable GEMINI_API_KEY).",
+  'admin.ai.cfg.keyServer': "The API key is stored server-side (Supabase settings/app.json) and is never shown anywhere in the interface.",
   'admin.period.24h': "Last 24 hours",
   'admin.load.timeout': "Loading timed out. Please try again.",
   'admin.filter.title': "Filters",

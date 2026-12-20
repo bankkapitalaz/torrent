@@ -21,6 +21,14 @@ Statik sayt **Supabase** ilə tam inteqrasiya olunub (publishable açar, supabas
 - **Admin filtrləri** — prioritet və son tarix üzrə filtr/sıralama, son tarixin redaktəsi
 - **Cavabı e-poçtla göndərmə** — admin paneldən (SMTP tənzimlənibsə)
 
+## v3.5.1 — AI hesabat düzəlişi, gizli Gemini açarı, admin URL marşrutu (2026-12-20)
+
+- **Admin → AI hesabatı işləyir**: Gemini açarı artıq Supabase `settings/app.json` faylında (`gemini_api_key`) saxlanılır və yalnız yaddaşda (`store.js` → `resolveGeminiConfig()`) tutulur; bütün AI çağırışları (`generateAppealsReport`, `analyzeAppeal`, `answerAppealsQuestion`, `detectPriority`, `runWriterAction`, `testGeminiConnection`) çağırış zamanı həmin açarla birbaşa Gemini API-yə gedir (köhnə Cloudflare Worker proxy təhlükəsizlik filtri hesabatı bloklayırdı — artıq istifadə olunmur).
+- **Açar heç yerdə görsənmir**: interfeysdə (admin panel daxil) API açarı sahəsi/banneri yoxdur, localStorage keşinə yazılmır, `getSettings()` nəticəsində qaytarılmır; `saveSettings()` mövcud açarı silmədən qoruyur.
+- **Çatbot**: ilk salamlaşma mesajındaki «Mənbələr əsasında cavab» etiketi götürüldü (`noBadge`), qalan hər şey əvvəlki kimidir (mənbələr, kartlar, sürətli suallar).
+- **Admin panel URL marşrutlaşdırması**: `#/dashboard`, `#/appeals`, `#/ai`, `#/appeals/<müraciət kodu>` — bölməyə keçəndə URL dəyişir, brauzerin «geri/irəli» düymələri işləyir, detal modali bağlananda hash bölmənin öz ünvanına qayıdır.
+- **i18n**: 4 dildə `admin.ai.cfg.keyServer` mətni yeniləndi (açarın serverdə saxlanıldığı və interfeysdə göstərilmədiyi izah olunur).
+
 ## v3.5.0 — Hard-refresh 404, AI key server-side, admin drilldown, performans (2026-12-20)
 
 - **Hard refresh 404 düzəldildi**: `render.yaml` SPA fallback `/**` → `/*` (Render sintaksisi), `public/apply|track|account/index.html`, `public/404.html`, `public/_redirects`, `public/.nojekyll` (`scripts/sync-spa.mjs` build zamanı yaradılır). İstənilən dərin URL refresh-də 200 qaytarır.

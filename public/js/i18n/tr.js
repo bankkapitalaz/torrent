@@ -930,7 +930,7 @@ export const tr = {
   'apply.priorityAuto': "AI belirleyecek",
   'apply.priorityAutoHint': "Öncelik yapay zekâ (AI) tarafından otomatik belirlenir — başvuru uygun öncelikle ilgili birime yönlendirilir.",
   'admin.kpi.open': "Başvurularda aç",
-  'admin.ai.cfg.keyServer': "API anahtarı sitede saklanmaz ve tarayıcıya gönderilmez — yalnızca sunucuda (Render ortam değişkeni GEMINI_API_KEY) bulunur.",
+  'admin.ai.cfg.keyServer': "API anahtarı sunucu tarafında (Supabase settings/app.json) saklanır ve arayüzde hiçbir yerde gösterilmez.",
   'admin.period.24h': "Son 24 saat",
   'admin.load.timeout': "Yükleme zaman aşımına uğradı. Tekrar deneyin.",
   'admin.filter.title': "Filtreler",

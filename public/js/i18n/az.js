@@ -928,7 +928,7 @@ export const az = {
   'apply.priorityAuto': "AI müəyyən edəcək",
   'apply.priorityAutoHint': "Prioritet süni intellekt (AI) tərəfindən avtomatik müəyyən edilir — müraciət uyğun prioritetlə məsul bölməyə ötürülür.",
   'admin.kpi.open': "Müraciətlərdə aç",
-  'admin.ai.cfg.keyServer': "API açarı saytda saxlanılmır və brauzerə göndərilmir — yalnız server tərəfdə (Render mühit dəyişəni GEMINI_API_KEY) saxlanılır.",
+  'admin.ai.cfg.keyServer': "API açarı server tərəfdə (Supabase settings/app.json) saxlanılır və interfeysdə heç bir yerdə göstərilmir.",
   'admin.period.24h': "Son 24 saat",
   'admin.load.timeout': "Yüklənmə vaxtı bitdi. Yenidən cəhd edin.",
   'admin.filter.title': "Filtrlər",

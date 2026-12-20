@@ -394,6 +394,16 @@ export async function getAttachmentUrl(path, expiresIn = 300) {
 
 const DEFAULT_SETTINGS = { ai_backend_url: '', gemini_model: '' };
 
+/**
+ * Gemini API açarı YALNIZ yaddaşda saxlanılır (modul dəyişəni).
+ * Supabase `settings/app.json` faylından oxunur, lakin:
+ *   • interfeysdə (admin panel daxil) HEÇ BİR YERDƏ göstərilmir,
+ *   • localStorage keşinə yazılmır (oradan oxunmur),
+ *   • `getSettings()` nəticəsində qaytarılmır.
+ * Yalnız `resolveGeminiConfig()` → `apiKey` kimi AI çağırışlarına ötürülür.
+ */
+let geminiKeyMemory = '';
+
 function readCachedSettings() {
   try {
     const raw = localStorage.getItem(CONFIG.storageKeys.settingsCache);
@@ -408,7 +418,9 @@ function readCachedSettings() {
 
 function writeCachedSettings(settings) {
   try {
-    localStorage.setItem(CONFIG.storageKeys.settingsCache, JSON.stringify(settings));
+    const clean = { ...settings };
+    delete clean.gemini_api_key; // açar brauzer yaddaşına (localStorage) HEÇ VAXT yazılmır
+    localStorage.setItem(CONFIG.storageKeys.settingsCache, JSON.stringify(clean));
   } catch {
     /* brauzer yaddaşı əlçatan deyilsə keç */
   }
@@ -418,8 +430,9 @@ function writeCachedSettings(settings) {
 export async function getSettings({ force = false } = {}) {
   if (!force) {
     const cached = readCachedSettings();
-    // Köhnə keşlərdə gemini sahələri olmaya bilər — o halda Supabase-dən yenidən oxunur
-    if (cached && cached.ai_backend_url !== undefined && cached.gemini_model !== undefined) {
+    // Köhnə keşlərdə gemini sahələri olmaya bilər — o halda Supabase-dən yenidən oxunur.
+    // API açarı yalnız Supabase-dədir: yaddaşda yoxdursa da Supabase-dən oxunur.
+    if (cached && cached.ai_backend_url !== undefined && cached.gemini_model !== undefined && geminiKeyMemory) {
       return { ...DEFAULT_SETTINGS, ...cached };
     }
   }
@@ -427,8 +440,10 @@ export async function getSettings({ force = false } = {}) {
     const text = await downloadObjectText(CONFIG.supabase.settingsPath);
     const parsed = text ? safeJsonParse(text, null) : null;
     if (parsed && typeof parsed === 'object') {
+      const key = String(parsed.gemini_api_key || '').trim();
+      if (key) geminiKeyMemory = key;
       const settings = { ...DEFAULT_SETTINGS, ...parsed };
-      // API açarı saytda saxlanılmır — köhnə parametrlərdən gələn açar dərhal silinir
+      // API açarı heç bir çağırana / keşə qaytarılmır — yalnız yaddaşda qalır
       delete settings.gemini_api_key;
       writeCachedSettings(settings);
       return settings;
@@ -440,14 +455,17 @@ export async function getSettings({ force = false } = {}) {
   return { ...DEFAULT_SETTINGS, ...(cached || {}) };
 }
 
-/** Parametrləri Supabase-ə yazır. */
+/** Parametrləri Supabase-ə yazır (mövcud Gemini açarı itmədən qorunur). */
 export async function saveSettings(patch) {
   const current = await getSettings({ force: true });
   const next = { ...current, ...patch, updated_at: new Date().toISOString() };
-  delete next.gemini_api_key;
+  // Açar fayldan silinməsin — yaddaşdakı açar yerinə yazılır
+  if (geminiKeyMemory) next.gemini_api_key = geminiKeyMemory;
   await uploadObject(CONFIG.supabase.settingsPath, JSON.stringify(next), 'application/json');
   writeCachedSettings(next);
-  return next;
+  const out = { ...next };
+  delete out.gemini_api_key;
+  return out;
 }
 
 /** AI servisinin işlək ünvanı (yerli üstünlük: localStorage → settings → config). */
@@ -468,13 +486,14 @@ export function resolveAiBaseUrl(settings) {
 
 /**
  * Gemini konfiqurasiyasını qaytarır.
- * Model: Supabase `settings/app.json` (`gemini_model`) → config. API açarı frontend-də saxlanılmır.
+ * Model: Supabase `settings/app.json` (`gemini_model`) → config.
+ * Açar: Supabase `settings/app.json` (`gemini_api_key`), yalnız yaddaşda —
+ * interfeysdə göstərilmir, localStorage-a yazılmır.
  * @returns {{ apiKey: string, model: string, timeoutMs: number }}
  */
 export function resolveGeminiConfig(settings) {
   const s = settings && typeof settings === 'object' ? settings : {};
-  // API açarı saytda YOXDUR — bütün AI çağırışları server tərəfli gateway üzərindən gedir.
-  const apiKey = '';
+  const apiKey = String(geminiKeyMemory || '').trim();
   const model = String(s.gemini_model || CONFIG.gemini.model || '').trim();
   return { apiKey, model, timeoutMs: CONFIG.gemini.timeoutMs || 30000 };
 }

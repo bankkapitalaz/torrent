@@ -919,14 +919,14 @@ async function submitAppeal() {
     let aiPriorityReason = '';
     try {
       const cfg = await getGeminiConfig();
-      // Açar brauzerdə deyil — çağırış server tərəfli AI gateway üzərindən gedir.
+      // Açar yalnız yaddaşdadır (interfeysdə göstərilmir) — birbaşa Gemini çağırışına ötürülür.
       const detected = await detectPriority({
         subject: data.subject,
         description: data.description,
         category: data.category,
         categoryLabel: getCategory(data.category).label,
         due_date: data.due_date
-      }, { model: cfg.model, timeoutMs: 15000 });
+      }, { model: cfg.model, apiKey: cfg.apiKey, timeoutMs: 15000 });
       if (detected && ['normal', 'high', 'critical'].includes(detected.priority)) {
         aiPriority = detected.priority;
         aiPriorityReason = detected.reason || '';
@@ -1593,7 +1593,8 @@ function initChatbot() {
   initSuggestionScroller();
   renderChatSuggestions();
   if (!state.chat.messages.length) {
-    addChatMessage('bot', t('chat.greeting'), []);
+    // İlk salamlaşma mesajında heç bir etiket («Mənbələr əsasında cavab» və s.) göstərilmir
+    addChatMessage('bot', t('chat.greeting'), [], { noBadge: true });
   }
 
   loadAiConfig().then(checkAiOnline);
@@ -1698,7 +1699,7 @@ const srcHtml = safeSources.length
   const dupHtml = meta.duplicate?.isDuplicate
     ? `<p class="chat-dup"><i class="fa-solid fa-clone" aria-hidden="true"></i> ${escapeHtml(meta.duplicate.message || '')}</p>`
     : '';
-  const badgeHtml = role === 'bot'
+  const badgeHtml = (role === 'bot' && !meta.noBadge)
     ? (meta.usedAI
         ? `<span class="chat-ai-badge"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ${escapeHtml(t('chat.fromAI'))}</span>`
         : `<span class="chat-ai-badge chat-ai-badge-local"><i class="fa-solid fa-database" aria-hidden="true"></i> ${escapeHtml(t('chat.fromLocal'))}</span>`)
